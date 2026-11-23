@@ -67,10 +67,11 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   ok(mm && mm.length === 3, `健康存摺:讀到 3 筆醫囑(實得 ${mm ? mm.length : 'null'})`);
   if (mm && mm.length === 3) {
     const [a, b] = mm;
-    ok(a.drug === 'NORVASC TABLETS 5MG' && a.date === '115/11/10' && a.source === '範例藥局' && a.icd === 'I10',
+    ok(a.drug === 'NORVASC TABLETS 5MG' && a.date === '115/11/10' && a.source === '範例診所' && a.icd === 'I10',
       `健康存摺:藥名、日期、院所、ICD 對得上(${[a.drug, a.date, a.source, a.icd].join('|')})`);
     ok(a.days === '28' && a.qty === '28' && a.code === 'AC00000001' && a.cls === '降血壓藥',
       `健康存摺:天數、用量、醫囑代碼、藥理分類(${[a.days, a.qty, a.code, a.cls].join('|')})`);
+    ok(a.alt === '脈優錠５毫克', `健康存摺:藥名取英文那半對照表,中文那半留著顯示(${a.alt})`);
     ok(b.drug === 'GLUCOPHAGE FILM-COATED TABLETS 500MG' && b.qty === '56' && b.cls === '降血糖藥' && b.date === '115/11/10',
       `健康存摺:第二筆醫囑各自的欄位(${[b.drug, b.qty, b.cls].join('|')})`);
     const data = await (await fetch('../extension/data/drugs.json')).json();
@@ -80,11 +81,46 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   // 沒有 blue_group 這個 class 也要讀得到(往上找含「給藥日數」的那層)
   const noCls = frameDoc(mhbHtml.replace(/class="blue_group"/g, 'class="g"'));
   const nc = SeeUrMeds.readPageMeds(noCls);
-  ok(nc && nc.length === 3 && nc[1].qty === '56' && nc[1].source === '範例藥局', `健康存摺沒有 blue_group:照樣分得開(${nc && nc.map((m) => m.qty).join(',')})`);
-  // 標籤有空白、換行也認得
-  const sp = frameDoc(mhbHtml.replace(/>醫囑名稱</g, '> 醫囑\n名稱 <').replace(/>醫事機構</g, '>醫事 機構<'));
+  ok(nc && nc.length === 3 && nc[1].qty === '56' && nc[1].source === '範例診所', `健康存摺沒有 blue_group:照樣分得開(${nc && nc.map((m) => m.qty).join(',')})`);
+  // 沒有中英隱藏 input 時看畫面上的字;標籤有空白、換行也認得
+  const noInput = mhbHtml.replace(/<input type="hidden"[^>]*>/g, '');
+  const sp = frameDoc(noInput.replace(/>醫囑名稱</g, '> 醫囑\n名稱 <').replace(/>醫事機構</g, '>醫事 機構<'));
   const sm = SeeUrMeds.readPageMeds(sp);
-  ok(sm && sm.length === 3 && sm[0].source === '範例藥局', '健康存摺:標籤夾空白、換行也認得');
+  ok(sm && sm.length === 3 && sm[0].source === '範例診所' && sm[0].cls === '降血壓藥', '健康存摺沒有隱藏 input:看畫面上的字,標籤夾空白、換行也認得');
+  // 切到 EN:畫面上是英文,隱藏 input 一樣是「中文||English」,讀到的要和中文版一模一樣
+  const enHtml = await (await fetch('fixture_myhealthbank_en.html')).text();
+  const en = SeeUrMeds.readPageMeds(frameDoc(enHtml));
+  ok(en && JSON.stringify(en) === JSON.stringify(mm), `健康存摺 EN 模式:結果和中文版一樣(${en && en.map((m) => m.cls).join(',')})`);
+  // EN 模式又沒有隱藏 input:認得英文標籤,值照畫面上的英文
+  const enBare = SeeUrMeds.readPageMeds(frameDoc(enHtml.replace(/<input type="hidden"[^>]*>/g, '')));
+  ok(enBare && enBare.length === 3 && enBare[0].drug === 'NORVASC TABLETS 5MG' && enBare[1].qty === '56' && enBare[1].days === '28'
+    && enBare[0].source === '範例診所' && enBare[0].icd === 'I10' && enBare[0].cls === 'CALCIUM-CHANNEL BLOCKING AGENTS',
+    `健康存摺 EN 模式沒有隱藏 input:認得英文標籤(${enBare && [enBare[0].drug, enBare[1].qty, enBare[0].icd, enBare[0].cls].join('|')})`);
+  // 值是空的:不能把隱藏 input 的字當成值
+  const emptyCls = SeeUrMeds.readPageMeds(frameDoc(mhbHtml.replace('<span class="ctn multiLang">降血壓藥</span><input type="hidden" value="降血壓藥||CALCIUM-CHANNEL BLOCKING AGENTS">',
+    '<span class="ctn multiLang"></span><input type="hidden" value="||">')));
+  ok(emptyCls && emptyCls[0].cls === '' && emptyCls[1].cls === '降血糖藥', '健康存摺:值是空的就留空,不讀隱藏 input');
+  // 醫囑代碼的食藥署連結:只收 https://lmspiq.fda.gov.tw
+  ok(mm && mm[0].info === 'https://lmspiq.fda.gov.tw/web/DRPIQ/DRPIQ1000Result?code=AC00000001', `健康存摺:醫囑代碼連結(${mm && mm[0].info})`);
+  const badLink = SeeUrMeds.readPageMeds(frameDoc(mhbHtml.replace('https://lmspiq.fda.gov.tw/web/DRPIQ/DRPIQ1000Result?code=AC00000001', 'javascript:alert(1)')
+    .replace('https://lmspiq.fda.gov.tw/web/DRPIQ/DRPIQ1000Result?code=AC00000002', 'https://evil.example/lmspiq.fda.gov.tw')));
+  ok(badLink && badLink[0].info === '' && badLink[1].info === '' && badLink[2].info !== '', '健康存摺:別的網址、javascript: 連結不收');
+  // content.js 的監看:Vue 換筆是直接改文字節點(characterData),也要通知側欄重讀
+  window.__sent = [];
+  const live = frameDoc('<script>window.chrome = { runtime: { onMessage: { addListener() {} }, sendMessage(m) { parent.__sent.push(m); return Promise.resolve(); } } };<\/script>'
+    + '<script src="../extension/core.js"><\/script><script src="../extension/content.js"><\/script>' + mhbHtml);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await wait(1200);
+  const before = window.__sent.length;
+  const nameSpan = Array.from(live.querySelectorAll('.ctn.multiLang')).find((e) => e.nextElementSibling.value.includes('NORVASC'));
+  nameSpan.nextElementSibling.value = '康肯錠||CONCOR 5MG';
+  nameSpan.firstChild.data = '康肯錠';                                  // 只改文字,不加減節點
+  await wait(1200);
+  ok(window.__sent.length === before + 1, `換到另一筆(只改文字):通知側欄 1 次(實得 ${window.__sent.length - before})`);
+  const en0 = window.__sent.length;
+  for (const t of live.querySelectorAll('.multiLang')) if (t.firstChild) t.firstChild.data = t.nextElementSibling.value.split('||')[1];   // 切 EN:標籤和值都換成英文
+  await wait(1200);
+  ok(window.__sent.length === en0, '切 EN:內容沒變,不必重讀(讀法和中文版一樣)');
   // 健保雲端表格頁:照舊用表格,不會被新讀法蓋掉
   const tablePage = frameDoc(await (await fetch('fixture_split_header.html')).text());
   const tm = SeeUrMeds.readPageMeds(tablePage), tm0 = SeeUrMeds.readMeds(tablePage);

@@ -1,48 +1,37 @@
 <!doctype html><meta charset=utf-8><title>假資料</title>
-<style>body{font:14px sans-serif}li{list-style:none;margin:2px 0}.title{display:inline-block;width:7em;color:#666}.calendar{font-weight:bold}.blue_group{border:1px solid #9bd;margin:6px 0;padding:4px}</style>
-<p>測試用假資料，非真實病人。仿健康存摺「用藥紀錄詳細資料」：沒有表格，欄位是 li 裡的 title / ctn，中間夾隱藏 input。</p>
+<style>body{font:14px sans-serif}li{list-style:none;margin:2px 0}.title{display:inline-block;width:14em;color:#666}.calendar{font-weight:bold}.blue_group{border:1px solid #9bd;margin:6px 0;padding:4px}</style>
+<p>測試用假資料，非真實病人。仿健康存摺「用藥紀錄詳細資料」：沒有表格，欄位是 li 裡的 title / ctn，.multiLang 後面跟著「中文||English」的隱藏 input。</p>
 <div class="overview"><div class="container"><div class="list_item_box"><div class="list_item">
-  <div class="calendar"><span>115/11/10　藥局</span></div>
-  <ul>
-    <li><span class="title multiLang">醫事機構</span><input type="hidden" value="x"><span class="ctn">範例藥局</span></li>
-    <li><span class="title multiLang">疾病分類</span><input type="hidden" value="x"><span class="ctn">I10/本態性(原發性)高血壓</span></li>
-    <li><span class="title multiLang">健保卡就醫序號</span><input type="hidden" value="x"><span class="ctn">0001</span></li>
-    <li><span class="title multiLang">資料來源</span><input type="hidden" value="x"><span class="ctn">IC卡</span></li>
-  </ul>
-</div></div>
+<div class="calendar"><span class="multiLang">115/11/10　門診</span><input type="hidden" value="115/11/10　門診||115/11/10　Outpatient"></div><ul>
+<li><span class="title multiLang">醫事機構</span><input type="hidden" value="醫事機構||Provider"><span class="ctn"><a href="https://example.invalid/clinic">範例診所</a></span></li>
+<li><span class="title multiLang">疾病分類</span><input type="hidden" value="疾病分類||International Classification of Diseases"><span class="ctn multiLang">I10/本態性(原發性)高血壓</span><input type="hidden" value="I10/本態性(原發性)高血壓||I10/Essential (primary) hypertension"></li>
+<li><span class="title multiLang">健保卡就醫序號</span><input type="hidden" value="健保卡就醫序號||NHI Card Seq. No."><span class="ctn">0001</span></li>
+<li><span class="title multiLang">資料來源</span><input type="hidden" value="資料來源||Data Source"><span class="ctn multiLang">IC卡</span><input type="hidden" value="IC卡||IC Card"></li>
+</ul></div></div>
 <div class="more_info"><div class="blue_item">
-  <div class="more_title"><span>藥品醫囑資料</span></div>
-  <div class="blue_group">
-    <ul class="ul_blue">
-      <li><span class="title multiLang">醫囑代碼</span><input type="hidden" value="x"><span class="ctn"><a href="#">AC00000001</a></span></li>
-      <li><span class="title multiLang">醫囑名稱</span><input type="hidden" value="x"><span class="ctn">NORVASC TABLETS 5MG</span></li>
-      <li><span class="title multiLang">藥品藥理分類</span><input type="hidden" value="x"><span class="ctn">降血壓藥</span></li>
-    </ul>
-    <div class="one_blue"><ul class="ul_blue">
-      <li><span class="title multiLang">藥品用量</span><input type="hidden" value="x"><span class="ctn">28</span></li>
-      <li><span class="title multiLang">給藥日數</span><input type="hidden" value="x"><span class="ctn">28</span></li>
-    </ul></div>
-  </div>
-  <div class="blue_group">
-    <ul class="ul_blue">
-      <li><span class="title multiLang">醫囑代碼</span><input type="hidden" value="x"><span class="ctn"><a href="#">AC00000002</a></span></li>
-      <li><span class="title multiLang">醫囑名稱</span><input type="hidden" value="x"><span class="ctn">GLUCOPHAGE FILM-COATED TABLETS 500MG</span></li>
-      <li><span class="title multiLang">藥品藥理分類</span><input type="hidden" value="x"><span class="ctn">降血糖藥</span></li>
-    </ul>
-    <div class="one_blue"><ul class="ul_blue">
-      <li><span class="title multiLang">藥品用量</span><input type="hidden" value="x"><span class="ctn">56</span></li>
-      <li><span class="title multiLang">給藥日數</span><input type="hidden" value="x"><span class="ctn">28</span></li>
-    </ul></div>
-  </div>
-  <div class="blue_group">
-    <ul class="ul_blue">
-      <li><span class="title multiLang">醫囑代碼</span><input type="hidden" value="x"><span class="ctn"><a href="#">AC00000003</a></span></li>
-      <li><span class="title multiLang">醫囑名稱</span><input type="hidden" value="x"><span class="ctn">範例不存在藥名錠</span></li>
-      <li><span class="title multiLang">藥品藥理分類</span><input type="hidden" value="x"><span class="ctn">其他</span></li>
-    </ul>
-    <div class="one_blue"><ul class="ul_blue">
-      <li><span class="title multiLang">藥品用量</span><input type="hidden" value="x"><span class="ctn">7</span></li>
-      <li><span class="title multiLang">給藥日數</span><input type="hidden" value="x"><span class="ctn">7</span></li>
-    </ul></div>
-  </div>
+<div class="more_title"><span class="multiLang">藥品醫囑資料</span><input type="hidden" value="藥品醫囑資料||Medication Order"></div>
+<div class="blue_group"><ul class="ul_blue">
+<li><span class="title multiLang">醫囑代碼</span><input type="hidden" value="醫囑代碼||Order-Code (Medication)"><span class="ctn"><a href="https://lmspiq.fda.gov.tw/web/DRPIQ/DRPIQ1000Result?code=AC00000001">AC00000001</a></span></li>
+<li><span class="title multiLang">醫囑名稱</span><input type="hidden" value="醫囑名稱||Medication"><span class="ctn multiLang">脈優錠５毫克</span><input type="hidden" value="脈優錠５毫克||NORVASC TABLETS 5MG"></li>
+<li><span class="title multiLang">藥品藥理分類</span><input type="hidden" value="藥品藥理分類||Classification of Pharmacology"><span class="ctn multiLang">降血壓藥</span><input type="hidden" value="降血壓藥||CALCIUM-CHANNEL BLOCKING AGENTS"></li>
+</ul><div class="one_blue"><ul class="ul_blue">
+<li><span class="title multiLang">藥品用量</span><input type="hidden" value="藥品用量||No. of orders"><span class="ctn">28</span></li>
+<li><span class="title multiLang">給藥日數</span><input type="hidden" value="給藥日數||Medication Days"><span class="ctn">28</span></li>
+</ul></div></div>
+<div class="blue_group"><ul class="ul_blue">
+<li><span class="title multiLang">醫囑代碼</span><input type="hidden" value="醫囑代碼||Order-Code (Medication)"><span class="ctn"><a href="https://lmspiq.fda.gov.tw/web/DRPIQ/DRPIQ1000Result?code=AC00000002">AC00000002</a></span></li>
+<li><span class="title multiLang">醫囑名稱</span><input type="hidden" value="醫囑名稱||Medication"><span class="ctn multiLang">顧糖維膜衣錠 500 毫克</span><input type="hidden" value="顧糖維膜衣錠 500 毫克||GLUCOPHAGE FILM-COATED TABLETS 500MG"></li>
+<li><span class="title multiLang">藥品藥理分類</span><input type="hidden" value="藥品藥理分類||Classification of Pharmacology"><span class="ctn multiLang">降血糖藥</span><input type="hidden" value="降血糖藥||BIGUANIDES"></li>
+</ul><div class="one_blue"><ul class="ul_blue">
+<li><span class="title multiLang">藥品用量</span><input type="hidden" value="藥品用量||No. of orders"><span class="ctn">56</span></li>
+<li><span class="title multiLang">給藥日數</span><input type="hidden" value="給藥日數||Medication Days"><span class="ctn">28</span></li>
+</ul></div></div>
+<div class="blue_group"><ul class="ul_blue">
+<li><span class="title multiLang">醫囑代碼</span><input type="hidden" value="醫囑代碼||Order-Code (Medication)"><span class="ctn"><a href="https://lmspiq.fda.gov.tw/web/DRPIQ/DRPIQ1000Result?code=AC00000003">AC00000003</a></span></li>
+<li><span class="title multiLang">醫囑名稱</span><input type="hidden" value="醫囑名稱||Medication"><span class="ctn multiLang">範例不存在藥名錠</span><input type="hidden" value="範例不存在藥名錠||EXAMPLE NOT A REAL DRUG"></li>
+<li><span class="title multiLang">藥品藥理分類</span><input type="hidden" value="藥品藥理分類||Classification of Pharmacology"><span class="ctn multiLang">其他</span><input type="hidden" value="其他||MISCELLANEOUS"></li>
+</ul><div class="one_blue"><ul class="ul_blue">
+<li><span class="title multiLang">藥品用量</span><input type="hidden" value="藥品用量||No. of orders"><span class="ctn">7</span></li>
+<li><span class="title multiLang">給藥日數</span><input type="hidden" value="給藥日數||Medication Days"><span class="ctn">7</span></li>
+</ul></div></div>
 </div></div></div>

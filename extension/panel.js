@@ -34,7 +34,7 @@
     }
     const body = el('div');
     body.append(el('div', 'name', m.drug));
-    if (info && info.name_zh) body.append(el('div', 'zh', info.name_zh));
+    if ((info && info.name_zh) || m.alt) body.append(el('div', 'zh', (info && info.name_zh) || m.alt));
     const ing = m.ingredient || (info && info.ingredients);
     if (ing) body.append(el('div', 'sub', ing));
     if (info) {
@@ -54,6 +54,11 @@
       body.append(el('div', 'sub nomatch', '對照表裡找不到這個藥名（中藥濃縮製劑沒有外觀資料）'));
     }
     if (m.cls) body.append(el('span', 'tag', m.cls));      // 健康存摺才有的藥理分類,例「降血壓藥」
+    if (m.info) {                                           // 健康存摺的醫囑代碼連結(食藥署藥品查詢)
+      const a = el('a', 'lic', '食藥署藥品資料');
+      a.href = m.info; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      body.append(a);
+    }
     const use = [m.usage, m.days && m.days + ' 天', m.qty && '總量 ' + m.qty].filter(Boolean).join('・');
     if (use) body.append(el('div', 'sub', use));
     card.append(pic, body);

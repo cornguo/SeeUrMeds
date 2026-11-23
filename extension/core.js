@@ -114,10 +114,35 @@
   // ───────── 健康存摺「用藥紀錄詳細資料」 ─────────
   // 這頁沒有 <table>:每個欄位是 <li><span class="title">標籤</span>(中間夾隱藏 input)<span class="ctn">值</span></li>。
   // 標籤一樣去空白後用「包含」比對。只在找不到用藥表格時才用,健保雲端的表格比對不受影響
-  const liLabel = (li) => { const t = li.querySelector('.title'); return t ? squash(t.textContent) : ''; };
+  // 這頁有中英切換(EN,直接換掉畫面上的字):.multiLang 的元素後面跟著 <input type=hidden value="中文||English">。
+  // 標籤與值都取隱藏 input 的中文那半,切到英文版讀到的跟中文版一樣;沒有 input 才看畫面上的字
+  function bilingual(el) {
+    if (el.classList && el.classList.contains('multiLang')) {
+      for (let n = el.nextElementSibling; n && n.tagName === 'INPUT'; n = n.nextElementSibling) {
+        if (n.type === 'hidden' && n.value.includes('||')) {
+          const [zh, en] = n.value.split('||');
+          return { zh: clean(zh), en: clean(en || '') };
+        }
+      }
+    }
+    return null;
+  }
+  const zhText = (el) => { const b = bilingual(el); return (b && b.zh) || cellText(el); };
+  // 沒有隱藏 input、畫面又是英文時的標籤(健康存摺 EN 模式實際的字)
+  const EN_LABELS = {
+    provider: '醫事機構', internationalclassificationofdiseases: '疾病分類', ordercodemedication: '醫囑代碼',
+    medication: '醫囑名稱', classificationofpharmacology: '藥品藥理分類',
+    nooforders: '藥品用量', medicationdays: '給藥日數',
+  };
+  function liLabel(li) {
+    const t = li.querySelector('.title');
+    if (!t) return '';
+    const s = squash(zhText(t));
+    return EN_LABELS[s.toLowerCase().replace(/[^a-z]/g, '')] || s;
+  }
   function liValue(li) {
     const v = li.querySelector('.ctn');
-    if (v) return cellText(v);
+    if (v) return zhText(v);
     const t = li.querySelector('.title');
     return clean(li.textContent.replace(t ? t.textContent : '', ''));
   }
@@ -129,12 +154,25 @@
     return null;
   }
 
+  // 醫囑代碼連到食藥署的藥品查詢;只收這個網站的 https 連結
+  function drugInfoUrl(li) {
+    const a = li && li.querySelector('.ctn a[href]');
+    if (!a) return '';
+    try {
+      const u = new URL(a.getAttribute('href'), a.ownerDocument.baseURI);
+      return u.protocol === 'https:' && u.hostname === 'lmspiq.fda.gov.tw' ? u.href : '';
+    } catch (e) { return ''; }
+  }
+
   function readMhbMeds(doc) {
     const names = labeled(doc, '醫囑名稱');
     if (!names.length) return null;
     const meds = [];
     for (const li of names) {
-      const drug = liValue(li).replace(/\n/g, ' ');
+      // 藥名:對照表用的是健保署的英文藥名,所以先取英文那半,中文那半留著顯示
+      const v = li.querySelector('.ctn'), b = v && bilingual(v);
+      const zh = b ? b.zh : '', en = b ? b.en : '';
+      const drug = (en || liValue(li)).replace(/\n/g, ' ');
       if (!drug) continue;
       // 一筆藥品醫囑一個 .blue_group;沒有這個 class 就往上找到含「給藥日數」的那層
       const group = li.closest('.blue_group') || upTo(li, '給藥日數') || li.parentElement;
@@ -152,6 +190,8 @@
         icd: icdCode(field(record, '疾病分類')),      // 「I10/本態性(原發性)高血壓」→ I10
         code: squash(field(group, '醫囑代碼')),
         cls: field(group, '藥品藥理分類'),
+        info: drugInfoUrl(labeled(group, '醫囑代碼')[0]),
+        alt: zh && zh !== drug ? zh : '',               // 健康存摺中文版顯示的藥名(和英文藥名不同時)
       });
     }
     return meds;

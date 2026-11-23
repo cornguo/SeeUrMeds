@@ -22,5 +22,5 @@
     try { chrome.runtime.sendMessage({ type: 'seeurmeds:changed' }).catch(() => {}); } catch (e) { /* 側欄沒開 */ }
   };
   new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(notify, 600); })
-    .observe(document.documentElement, { childList: true, subtree: true });
+    .observe(document.documentElement, { childList: true, characterData: true, subtree: true });   // characterData:健康存摺(Vue)換筆、切中英是直接改文字
 })();
