@@ -11,6 +11,7 @@ const hit = c.lookup(d, 'RIVOTRIL 0.5MG TABLET');
 assert.ok(hit && hit.img && hit.shape === '圓形', 'RIVOTRIL 應對得到外觀');
 const noPic = c.lookup(d, 'SINDELIN S.C. TABLETS');
 assert.ok(noPic && !noPic.img, 'SINDELIN 有許可證但沒有外觀照');
+assert.strictEqual(noPic.shape, '', '沒寫進檔案的欄位補回空字串');
 assert.strictEqual(c.lookup(d, '加味逍遙散濃縮顆粒'), null, '對不到就回 null,不猜');
 
 assert.strictEqual(c.icdCode('急性上呼吸道感染 J069'), 'J069');

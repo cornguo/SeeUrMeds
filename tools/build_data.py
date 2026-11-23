@@ -38,8 +38,15 @@ def img_id(url):
     return m.group(1) if m else ''
 
 
-lic_rows = [[t.license_no, t.name_zh, t.name_en, t.form, t.ingredients, t.shape, t.colors, t.score,
-             t.size_mm, t.marks, img_id(t.pill_url)] for t in (tf[x] for x in used)]
+def trim(row):
+    # 沒有外觀資料的藥,後面一串空字串不寫(lookup 會補回 '')
+    while row and row[-1] == '':
+        row.pop()
+    return row
+
+
+lic_rows = [trim([t.license_no, t.name_zh, t.name_en, t.form, t.ingredients, t.shape, t.colors,
+                  t.score, t.size_mm, t.marks, img_id(t.pill_url)]) for t in (tf[x] for x in used)]
 data = {
     'built': datetime.date.today().isoformat(),
     'fields': ['license', 'name_zh', 'name_en', 'form', 'ingredients', 'shape', 'colors', 'score',
@@ -48,5 +55,5 @@ data = {
     'names': {k: idx[v] for k, v in sorted(pick.items())},
 }
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
-print(f'{OUT}  藥名 {len(pick)}  許可證 {len(used)}  有外觀照 {sum(1 for r in lic_rows if r[-1])}  '
+print(f'{OUT}  藥名 {len(pick)}  許可證 {len(used)}  有外觀照 {sum(1 for r in lic_rows if len(r) == 11)}  '
       f'{OUT.stat().st_size / 1e6:.1f} MB')

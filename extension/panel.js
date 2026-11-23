@@ -49,6 +49,7 @@
         body.append(look);
       }
       if (info.form) body.append(el('span', 'tag', info.form));
+      if (info.license) body.append(el('span', 'lic', info.license));
     } else {
       body.append(el('div', 'sub nomatch', '對照表裡找不到這個藥名（中藥濃縮製劑沒有外觀資料）'));
     }

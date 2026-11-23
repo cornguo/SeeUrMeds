@@ -130,7 +130,7 @@
     const i = data.names[normName(drugName)];
     if (i === undefined) return null;
     const row = data.lic[i], o = {};
-    data.fields.forEach((f, j) => { o[f] = row[j]; });
+    data.fields.forEach((f, j) => { o[f] = row[j] ?? ''; });   // 列尾的空欄位沒寫進檔案
     return o;
   }
 
