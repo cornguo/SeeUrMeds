@@ -14,7 +14,7 @@
   "content_scripts": [
     {
       "matches": ["https://medcloud2.nhi.gov.tw/*", "https://medcloud.nhi.gov.tw/*", "https://myhealthbank.nhi.gov.tw/*"],
-      "js": ["core.js", "content.js"],
+      "js": ["core.js", "lightbox.js", "content.js"],
       "all_frames": true,
       "run_at": "document_idle"
     }

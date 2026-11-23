@@ -7,6 +7,7 @@
 <p id="status"></p><main id="list"></main>
 <footer><span id="built"></span> 測試頁:用假的 chrome API 讀 fixture。</footer>
 <script src="../extension/core.js"></script>
+<script src="../extension/lightbox.js"></script>
 <script>
 // 假的 chrome API:從 iframe 裡的假雲端藥歷頁讀表格
 const fixture = new URLSearchParams(location.search).get('f') || 'fixture_one_table.html';
@@ -16,7 +17,7 @@ window.chrome = {
   runtime: { getURL: (p) => '../extension/' + p, onMessage: { addListener() {} } },
   tabs: {
     query: async () => [{ id: 1 }], onActivated: { addListener() {} },
-    sendMessage: async () => { await ready; const meds = SeeUrMeds.readPageMeds(frame.contentDocument), labs = meds ? null : SeeUrMeds.readLabs(frame.contentDocument); window.__meds = meds; window.__labs = labs; return meds || labs ? { meds, labs } : undefined; },
+    sendMessage: async (_id, msg) => { if (msg && msg.type === 'seeurmeds:showImage') return undefined; await ready; const meds = SeeUrMeds.readPageMeds(frame.contentDocument), labs = meds ? null : SeeUrMeds.readLabs(frame.contentDocument); window.__meds = meds; window.__labs = labs; return meds || labs ? { meds, labs } : undefined; },
   },
 };
 </script>

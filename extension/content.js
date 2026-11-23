@@ -9,6 +9,13 @@
     if (meds || labs) sendResponse({ meds, labs });   // 沒有表格的 frame 不回話,讓有表格的 frame 回
   });
 
+  // 側欄點外觀照:在頁面上開燈箱放大(只在最上層的 frame 開,免得每個 frame 各開一個)
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!msg || msg.type !== 'seeurmeds:showImage' || window !== window.top) return;
+    self.SeeUrMedsLightbox.showLightbox(document, { src: msg.src, title: msg.title });
+    sendResponse(true);
+  });
+
   // 表格內容變了(換病人、換頁、排序)就通知側欄重讀
   let timer = null, last = '';
   const notify = () => {

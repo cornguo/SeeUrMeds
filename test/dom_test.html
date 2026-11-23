@@ -3,6 +3,7 @@
 <title>DOM 測試(假資料)</title>
 <pre id="out">running</pre>
 <script src="../extension/core.js"></script>
+<script src="../extension/lightbox.js"></script>
 <script>
 // 在真的瀏覽器裡檢查「讀表格」:表頭拆表、欄位換順序、紅字標在不同層、空表。全部假資料。
 // 用法:Chrome 開這頁,或 headless --dump-dom 看 #out
@@ -107,8 +108,9 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   ok(badLink && badLink[0].info === '' && badLink[1].info === '' && badLink[2].info !== '', '健康存摺:別的網址、javascript: 連結不收');
   // content.js 的監看:Vue 換筆是直接改文字節點(characterData),也要通知側欄重讀
   window.__sent = [];
-  const live = frameDoc('<script>window.chrome = { runtime: { onMessage: { addListener() {} }, sendMessage(m) { parent.__sent.push(m); return Promise.resolve(); } } };<\/script>'
-    + '<script src="../extension/core.js"><\/script><script src="../extension/content.js"><\/script>' + mhbHtml);
+  window.__listeners = [];
+  const live = frameDoc('<script>window.chrome = { runtime: { onMessage: { addListener(f) { parent.__listeners.push(f); } }, sendMessage(m) { parent.__sent.push(m); return Promise.resolve(); } } };<\/script>'
+    + '<script src="../extension/core.js"><\/script><script src="../extension/lightbox.js"><\/script><script src="../extension/content.js"><\/script>' + mhbHtml);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(1200);
   const before = window.__sent.length;
@@ -121,6 +123,44 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   for (const t of live.querySelectorAll('.multiLang')) if (t.firstChild) t.firstChild.data = t.nextElementSibling.value.split('||')[1];   // 切 EN:標籤和值都換成英文
   await wait(1200);
   ok(window.__sent.length === en0, '切 EN:內容沒變,不必重讀(讀法和中文版一樣)');
+
+  // ───── 點外觀照放大的燈箱 ─────
+  const LB = SeeUrMeds && window.SeeUrMedsLightbox;
+  const IMG_OK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const lbDoc = frameDoc('<style>seeurmeds-lightbox, div, img, button:not(#b) { display:none !important; } * { z-index:0 !important; opacity:.1 !important; }</style><button id=b>原本的焦點</button>');
+  const hosts = () => lbDoc.querySelectorAll('seeurmeds-lightbox').length;
+  lbDoc.getElementById('b').focus();
+  // 非 https 的網址不載入,直接顯示讀取失敗(也順便測沒有連結的錯誤畫面)
+  let lb = LB.showLightbox(lbDoc, { src: IMG_OK, title: '脈優錠' });
+  ok(hosts() === 1 && lb.shadow.querySelector('.err') && !lb.shadow.querySelector('.err a'), '燈箱:不是 https 的網址不載入,顯示讀取失敗');
+  const hostEl = lbDoc.querySelector('seeurmeds-lightbox'), hs = lbDoc.defaultView.getComputedStyle(hostEl);
+  const bgEl = lb.shadow.querySelector('.bg');
+  ok(hs.display === 'block' && hs.zIndex === '2147483647' && lbDoc.defaultView.getComputedStyle(bgEl).display === 'flex',
+    `燈箱:頁面的 !important CSS 蓋不掉(display ${hs.display}、z-index ${hs.zIndex})`);
+  ok(bgEl.getAttribute('role') === 'dialog' && bgEl.getAttribute('aria-modal') === 'true' && lb.shadow.activeElement === lb.shadow.querySelector('.x'),
+    '燈箱:role=dialog、aria-modal,焦點在關閉鈕');
+  ok(lb.shadow.querySelector('figcaption').textContent === '脈優錠', '燈箱:標題');
+  lbDoc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  ok(hosts() === 0 && lbDoc.activeElement === lbDoc.getElementById('b'), 'Esc 關閉,焦點回到原本的地方');
+  // 點照片不關、點背景關
+  lb = LB.showLightbox(lbDoc, { src: 'https://127.0.0.1:1/x.png', title: 'A' });
+  lb.shadow.querySelector('figure').click();
+  ok(hosts() === 1, '點照片不會關');
+  lb.shadow.querySelector('.bg').click();
+  ok(hosts() === 0, '點背景關閉');
+  // × 關閉;第二次開會取代第一個
+  LB.showLightbox(lbDoc, { src: 'https://127.0.0.1:1/x.png', title: 'A' });
+  lb = LB.showLightbox(lbDoc, { src: 'https://127.0.0.1:1/y.png', title: 'B' });
+  ok(hosts() === 1 && lb.shadow.querySelector('figcaption').textContent === 'B', '再開一個:取代舊的,畫面上只有一個');
+  await wait(1500);
+  const err = lb.shadow.querySelector('.err a');
+  ok(err && err.href === 'https://127.0.0.1:1/y.png' && err.target === '_blank', '照片讀不到:顯示「在新視窗開啟」連結');
+  lb.shadow.querySelector('.x').click();
+  ok(hosts() === 0, '× 關閉');
+  // 內容腳本收到 showImage:只有最上層的 frame 開燈箱並回話(側欄沒收到回話就自己開)。這裡是 iframe,所以不開、不回
+  let answered = 'none';
+  for (const f of window.__listeners) f({ type: 'seeurmeds:showImage', src: 'https://127.0.0.1:1/z.png', title: 'Z' }, {}, (r) => { answered = r; });
+  ok(answered === 'none' && live.querySelectorAll('seeurmeds-lightbox').length === 0, '內容腳本在 iframe 裡:不開燈箱、不回話'); 
   // 健保雲端表格頁:照舊用表格,不會被新讀法蓋掉
   const tablePage = frameDoc(await (await fetch('fixture_split_header.html')).text());
   const tm = SeeUrMeds.readPageMeds(tablePage), tm0 = SeeUrMeds.readMeds(tablePage);

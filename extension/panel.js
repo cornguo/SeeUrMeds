@@ -30,7 +30,7 @@
       if (!/_img_\d+$/.test(info.img)) srcs.push(IMG + info.img + '_img_1');
       let k = 0;
       img.src = srcs[0];
-      img.addEventListener('click', () => window.open(img.src + '?c=o', '_blank', 'noopener'));
+      img.addEventListener('click', () => zoom(img.src + '?c=o', [m.drug, info.name_zh].filter(Boolean).join('　')));
       img.addEventListener('error', () => { if (++k < srcs.length) img.src = srcs[k]; else pic.textContent = '外觀照讀取失敗'; });
       pic.append(img);
     } else {
@@ -168,6 +168,15 @@
     }
     list.replaceChildren(frag);
     status.textContent = `畫面上 ${labs.length} 筆，整理成 ${kinds} 種，${trend} 種有兩次以上可看趨勢。異常值變色：↑ 紅、↓ 藍，依各院所自己的參考值；健保雲端標紅的列也算。單位不同不換算。只讀目前這一頁顯示的列。`;
+  }
+
+  // 點外觀照:請健保雲端/健康存摺那一頁開燈箱(畫面大);那一頁沒有內容腳本就在側欄裡開
+  async function zoom(src, title) {
+    try {
+      const id = await activeTabId();
+      if (id !== null && await chrome.tabs.sendMessage(id, { type: 'seeurmeds:showImage', src, title }, { frameId: 0 })) return;
+    } catch (e) { /* 這個分頁沒有內容腳本 */ }
+    self.SeeUrMedsLightbox.showLightbox(document, { src, title });
   }
 
   async function activeTabId() {
