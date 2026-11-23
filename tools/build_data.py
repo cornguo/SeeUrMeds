@@ -34,7 +34,8 @@ idx = {lic: i for i, lic in enumerate(used)}
 
 
 def img_id(url):
-    m = re.search(r'/shapeImg/([0-9a-f-]{36})', url or '')
+    # 有的照片網址後面多了 _img_1,少了就讀不到,要整段留著
+    m = re.search(r'/shapeImg/([0-9a-f-]{36}(?:_img_\d+)?)', url or '')
     return m.group(1) if m else ''
 
 

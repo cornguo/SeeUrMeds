@@ -25,9 +25,13 @@
       img.referrerPolicy = 'no-referrer';
       img.alt = info.name_zh || m.drug;
       img.title = '點一下看原圖';
-      img.src = IMG + info.img;
-      img.addEventListener('click', () => window.open(IMG + info.img + '?c=o', '_blank', 'noopener'));
-      img.addEventListener('error', () => { pic.textContent = '外觀照讀取失敗'; });
+      // 食藥署有的照片網址要多 _img_1;對照表 2026-11-16 版把它去掉了,讀不到就補上再試一次
+      const srcs = [IMG + info.img];
+      if (!/_img_\d+$/.test(info.img)) srcs.push(IMG + info.img + '_img_1');
+      let k = 0;
+      img.src = srcs[0];
+      img.addEventListener('click', () => window.open(img.src + '?c=o', '_blank', 'noopener'));
+      img.addEventListener('error', () => { if (++k < srcs.length) img.src = srcs[k]; else pic.textContent = '外觀照讀取失敗'; });
       pic.append(img);
     } else {
       pic.textContent = info ? '食藥署沒有這顆藥的外觀照' : '無外觀資料';
