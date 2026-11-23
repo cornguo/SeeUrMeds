@@ -21,9 +21,9 @@
     figcaption { text-align:center; max-width:90vw; word-break:break-word; }
     .err { padding:24px; background:#222; border-radius:8px; text-align:center; }
     a { color:#9cf; }
-    .x { position:fixed; top:12px; right:16px; width:40px; height:40px; border:0; border-radius:50%;
-      background:rgba(255,255,255,.15); color:#fff; font-size:26px; line-height:40px; cursor:pointer; }
-    .x:hover, .x:focus-visible { background:rgba(255,255,255,.3); outline:2px solid #fff; }
+    .x { position:fixed; z-index:1; top:12px; right:16px; width:40px; height:40px; border:0; border-radius:50%;
+      background:rgba(20,20,20,.8); color:#fff; font-size:26px; line-height:40px; cursor:pointer; box-shadow:0 0 0 1px rgba(255,255,255,.35); }
+    .x:hover, .x:focus-visible { background:rgba(60,60,60,.9); outline:2px solid #fff; }
     figure { position:relative; }
     .pane { position:relative; overflow:hidden; border-radius:6px; touch-action:none; }
     .pane img { transform-origin:0 0; user-select:none; -webkit-user-drag:none; }
@@ -31,10 +31,13 @@
     .dragging { cursor:grabbing; }
     .olabel { display:none; position:absolute; top:8px; left:8px; padding:2px 10px; border-radius:4px; background:rgba(0,0,0,.75); color:#fff; font-size:13px; }
     .busy .olabel { display:block; }
+    .ratio { position:fixed; z-index:1; top:18px; left:18px; padding:2px 10px; border-radius:12px; background:rgba(20,20,20,.8); box-shadow:0 0 0 1px rgba(255,255,255,.35);
+      font-size:13px; font-variant-numeric:tabular-nums; pointer-events:none; }
+    .ratio:empty { display:none; }
     .note { font-size:13px; color:#fc9; }
-    .zoom { position:fixed; top:12px; right:64px; width:40px; height:40px; border:0; border-radius:50%;
-      background:rgba(255,255,255,.15); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
-    .zoom:hover, .zoom:focus-visible { background:rgba(255,255,255,.3); outline:2px solid #fff; }
+    .zoom { position:fixed; z-index:1; top:12px; right:64px; width:40px; height:40px; border:0; border-radius:50%;
+      background:rgba(20,20,20,.8); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; box-shadow:0 0 0 1px rgba(255,255,255,.35); }
+    .zoom:hover, .zoom:focus-visible { background:rgba(60,60,60,.9); outline:2px solid #fff; }
     .docs { width:90vw; height:88vh; display:flex; flex-direction:column; gap:8px; }
     .dhead { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; padding-right:52px; }
     .tabs { display:flex; flex-wrap:wrap; gap:6px; }
@@ -79,31 +82,45 @@
     pre.src = src;
   }
 
-  // 滾輪縮放(以游標為中心)、拖曳移動、雙擊在 1× 和 2× 之間切換。比例 1 = 剛好放進畫面,最大 8;
-  // 圖永遠蓋滿框,拖不出空白。回傳 { zoomTo(s, x, y), reset(), scale, offset }(x、y 是相對框左上的點,不給就用中心)
+  // 滾輪縮放(以游標為中心)、拖曳移動、雙擊在 1× 和 2× 之間切換。比例 1 = 剛好放進畫面,最大 8。
+  // 放大時先把框撐大,撐到畫面大小(寬 92%、高 84%)為止;再放大才裁切,這時可以拖曳看其他部分。圖永遠蓋滿框。
+  // 回傳 { zoomTo(s, x, y), reset(), scale, offset }(x、y 是相對框左上的點,不給就用中心)
   function makeZoomable(pane, img, onChange) {
+    const win = pane.ownerDocument.defaultView;
     const v = { s: 1, x: 0, y: 0 }, MAX = 8;
+    const base = () => ({ w: img.offsetWidth, h: img.offsetHeight });            // 比例 1 時圖的大小(transform 不影響)
+    const frame = (s, b) => ({                                                  // 比例 s 時框的大小
+      w: Math.min(b.w * s, Math.max(b.w, win.innerWidth * 0.92)),
+      h: Math.min(b.h * s, Math.max(b.h, win.innerHeight * 0.84)),
+    });
     const apply = () => {
-      const w = pane.clientWidth, h = pane.clientHeight;
+      const b = base();
       v.s = Math.min(MAX, Math.max(1, v.s));
-      v.x = Math.min(0, Math.max(w - w * v.s, v.x));
-      v.y = Math.min(0, Math.max(h - h * v.s, v.y));
+      const F = frame(v.s, b);
+      v.x = Math.min(0, Math.max(F.w - b.w * v.s, v.x));
+      v.y = Math.min(0, Math.max(F.h - b.h * v.s, v.y));
+      pane.style.width = v.s === 1 ? '' : F.w + 'px';
+      pane.style.height = v.s === 1 ? '' : F.h + 'px';
       img.style.transform = v.s === 1 ? '' : `translate(${v.x}px, ${v.y}px) scale(${v.s})`;
-      pane.classList.toggle('zoomed', v.s > 1);
+      pane.classList.toggle('zoomed', F.w < b.w * v.s - 0.5 || F.h < b.h * v.s - 0.5);   // 有裁切才能拖
       if (onChange) onChange(v.s);
     };
     function zoomTo(s, px, py) {
-      if (px === undefined) { px = pane.clientWidth / 2; py = pane.clientHeight / 2; }
-      const ux = (px - v.x) / v.s, uy = (py - v.y) / v.s;      // 這一點在圖上的位置,縮放後留在原地
+      const b = base(), F = frame(v.s, b);
+      if (px === undefined) { px = F.w / 2; py = F.h / 2; }
+      const ux = (px - v.x) / v.s, uy = (py - v.y) / v.s;      // 這一點在圖上的位置
       v.s = Math.min(MAX, Math.max(1, s));
-      v.x = px - ux * v.s; v.y = py - uy * v.s;
+      const G = frame(v.s, b);
+      // 框從中心撐大,同一個螢幕位置在新框裡往右下移半個增加量;讓圖上那一點留在螢幕原處
+      v.x = px + (G.w - F.w) / 2 - ux * v.s;
+      v.y = py + (G.h - F.h) / 2 - uy * v.s;
       apply();
     }
     const at = (e) => { const r = pane.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     pane.addEventListener('wheel', (e) => { e.preventDefault(); zoomTo(v.s * Math.exp(-e.deltaY * 0.0015), ...at(e)); }, { passive: false });
     let drag = null;
     pane.addEventListener('pointerdown', (e) => {
-      if (v.s <= 1 || e.button !== 0) return;
+      if (!pane.classList.contains('zoomed') || e.button !== 0) return;
       drag = { x: e.clientX - v.x, y: e.clientY - v.y };
       try { pane.setPointerCapture(e.pointerId); } catch (err) { /* 測試裡的假事件 */ }
       pane.classList.add('dragging');
@@ -114,6 +131,7 @@
     pane.addEventListener('pointerup', end);
     pane.addEventListener('pointercancel', end);
     pane.addEventListener('dblclick', (e) => zoomTo(v.s > 1 ? 1 : 2, ...at(e)));
+    win.addEventListener('resize', () => { if (v.s > 1) apply(); });
     img.draggable = false;
     return { zoomTo, reset: () => zoomTo(1), get scale() { return v.s; }, get offset() { return [v.x, v.y]; } };
   }
@@ -190,8 +208,17 @@
     const olabel = el(doc, 'div', 'olabel', '載入原圖中…');
     fig.append(wait, pane, olabel, cap);
     f.add(fig);
-    let onZoom = null;
-    const z = makeZoomable(pane, img, (s) => { if (onZoom) onZoom(s); });
+    let onZoom = null, isOrig = false;
+    // 左上角顯示目前大小:畫面上的寬 ÷ 圖片實際的寬(100% = 一個圖片像素對一個螢幕像素)
+    const ratio = el(doc, 'div', 'ratio');
+    ratio.setAttribute('aria-hidden', 'true');
+    f.add(ratio);
+    const showRatio = () => {
+      ratio.textContent = img.naturalWidth && img.offsetWidth
+        ? (isOrig ? '原圖 ' : '') + Math.round(img.offsetWidth * z.scale / img.naturalWidth * 100) + '%' : '';
+    };
+    const z = makeZoomable(pane, img, (s) => { if (onZoom) onZoom(s); showRatio(); });
+    img.addEventListener('load', showRatio);
     f.bg.addEventListener('keydown', (e) => {          // + - 0:放大、縮小、回到剛好放進畫面
       if (e.key === '+' || e.key === '=') z.zoomTo(z.scale * 1.25);
       else if (e.key === '-') z.zoomTo(z.scale / 1.25);
@@ -206,7 +233,7 @@
       const ICON = { in: 'M11 4a7 7 0 1 0 4.2 12.6l4.6 4.6 1.4-1.4-4.6-4.6A7 7 0 0 0 11 4zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm-1 2v2H8v2h2v2h2v-2h2v-2h-2V8z',
         out: 'M11 4a7 7 0 1 0 4.2 12.6l4.6 4.6 1.4-1.4-4.6-4.6A7 7 0 0 0 11 4zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm-3 4v2h6v-2z' };
       const setIcon = (big) => {
-        const label = big ? '縮回畫面大小' : '放大原圖';
+        const label = big ? '縮回畫面大小' : isOrig ? '放大到原圖實際大小（100%）' : '放大原圖';
         zoomBtn.setAttribute('aria-label', label); zoomBtn.title = label;
         const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
         svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '22'); svg.setAttribute('height', '22'); svg.setAttribute('aria-hidden', 'true');
@@ -215,12 +242,14 @@
       };
       setIcon(false);
       let got = false;
-      const natural = () => z.zoomTo(img.naturalWidth / (pane.clientWidth || img.naturalWidth));   // 原圖一個像素 = 螢幕一個像素
+      const natural = () => z.zoomTo(img.naturalWidth / (img.offsetWidth || img.naturalWidth));   // 100%:原圖一個像素 = 螢幕一個像素
+      const fit = () => { z.reset(); showRatio(); };                                              // 原圖載好先整張放進畫面
       const failed = () => { if (!fig.querySelector('.note')) fig.append(el(doc, 'div', 'note', '原圖讀取失敗，先看一般大小的照片。')); };
       const loaded = () => {
         got = true;
+        isOrig = true;
         onZoom = (s) => setIcon(s > 1);
-        if (img.complete && img.naturalWidth) natural(); else img.addEventListener('load', natural, { once: true });
+        if (img.complete && img.naturalWidth) fit(); else img.addEventListener('load', fit, { once: true });
       };
       zoomBtn.addEventListener('click', () => {
         if (fig.classList.contains('busy')) return;

@@ -256,38 +256,51 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
     ok(q.img.src === PNG1 && !q.box.classList.contains('orig') && failed === 1 && loaded === 0, '原圖讀不到:原本的照片不動,只提示失敗');
   }
 
-  // ───── 滾輪縮放、拖曳 ─────
+  // ───── 滾輪縮放、拖曳:先把框撐到畫面大小,再放大才裁切、可拖 ─────
   {
     const box = document.createElement('div'), im = document.createElement('img');
-    box.style.cssText = 'position:absolute;left:0;top:0;width:200px;height:100px;overflow:hidden';
+    box.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden';
     im.style.cssText = 'display:block;width:200px;height:100px';
     im.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     box.append(im); document.body.append(box);
+    const MW = innerWidth * 0.92, MH = innerHeight * 0.84;
     let last = null;
     const zz = LB.makeZoomable(box, im, (sc) => { last = sc; });
-    const r = box.getBoundingClientRect();
-    const wheel = (dy, x, y) => box.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, clientX: r.left + x, clientY: r.top + y, bubbles: true, cancelable: true }));
-    wheel(-400, 50, 50);
-    const [ox, oy] = zz.offset;
-    ok(zz.scale > 1.5 && last === zz.scale && Math.abs((50 - ox) / zz.scale - 50) < 0.01 && Math.abs((50 - oy) / zz.scale - 50) < 0.01,
-      `滾輪往上:放大,游標下那一點不動(比例 ${zz.scale.toFixed(2)})`);
-    ok(/scale/.test(im.style.transform) && box.classList.contains('zoomed'), '放大後:圖有 transform、框可以拖');
-    zz.zoomTo(2, 100, 50);
-    const before = zz.offset[0];
-    const ptr = (type, x, y) => box.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX: r.left + x, clientY: r.top + y, bubbles: true, cancelable: true }));
-    ptr('pointerdown', 100, 50); ptr('pointermove', 130, 50); ptr('pointerup', 130, 50);
-    ok(zz.offset[0] === before + 30 && !box.classList.contains('dragging'), `拖曳:圖跟著移動(${before} → ${zz.offset[0]})`);
-    ptr('pointerdown', 100, 50); ptr('pointermove', 900, 900); ptr('pointerup', 900, 900);
+    const r = () => box.getBoundingClientRect();
+    const wheel = (dy, x, y) => box.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, clientX: r().left + x, clientY: r().top + y, bubbles: true, cancelable: true }));
+    const ptr = (type, x, y) => box.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    const near = (a, b) => Math.abs(a - b) < 0.5;
+    wheel(-300, 100, 50);
+    ok(zz.scale > 1.3 && last === zz.scale && near(box.offsetWidth, 200 * zz.scale) && near(box.offsetHeight, 100 * zz.scale)
+      && zz.offset[0] === 0 && zz.offset[1] === 0 && !box.classList.contains('zoomed'),
+      `滾輪放大:框跟著變大,整張圖都看得到、不裁切(比例 ${zz.scale.toFixed(2)},框 ${box.offsetWidth}×${box.offsetHeight})`);
+    zz.zoomTo(2);
+    ptr('pointerdown', 50, 50); ptr('pointermove', 90, 70); ptr('pointerup', 90, 70);
+    ok(zz.offset[0] === 0 && zz.offset[1] === 0, '框還沒撐到畫面大小:拖不動(沒有被裁掉的部分)');
+    const S = Math.max(MW / 200, MH / 100) * 1.5;           // 寬高都超過畫面
+    zz.zoomTo(S);
+    ok(near(box.offsetWidth, MW) && near(box.offsetHeight, MH) && box.classList.contains('zoomed'),
+      `放大超過畫面:框停在畫面大小(${box.offsetWidth}×${box.offsetHeight}),圖被裁切、可以拖`);
+    const [x0, y0] = zz.offset;
+    ptr('pointerdown', 100, 100); ptr('pointermove', 70, 80); ptr('pointerup', 70, 80);
+    ok(zz.offset[0] === x0 - 30 && zz.offset[1] === y0 - 20 && !box.classList.contains('dragging'), `裁切時拖曳:圖跟著移動(${x0},${y0} → ${zz.offset})`);
+    ptr('pointerdown', 0, 0); ptr('pointermove', 5000, 5000); ptr('pointerup', 5000, 5000);
     ok(zz.offset[0] === 0 && zz.offset[1] === 0, '拖太遠:停在邊上,不會拖出空白');
-    wheel(5000, 50, 50);
-    ok(zz.scale === 1 && zz.offset[0] === 0 && im.style.transform === '', '滾輪往下縮到底:回到剛好放進框,不會比框小');
+    ptr('pointerdown', 0, 0); ptr('pointermove', -50000, -50000); ptr('pointerup', -50000, -50000);
+    ok(near(zz.offset[0], MW - 200 * S) && near(zz.offset[1], MH - 100 * S), '往另一邊拖太遠:也停在邊上');
+    // 框已經是畫面大小時,游標下那一點縮放後不動
+    zz.zoomTo(S, 0, 0);
+    const px = 120, py = 80, [ax, ay] = zz.offset, ux = (px - ax) / S, uy = (py - ay) / S;
+    zz.zoomTo(S * 1.2, px, py);
+    ok(Math.abs((px - zz.offset[0]) / zz.scale - ux) < 0.01 && Math.abs((py - zz.offset[1]) / zz.scale - uy) < 0.01, '裁切時縮放:游標下那一點不動');
+    wheel(50000, 50, 50);
+    ok(zz.scale === 1 && box.style.width === '' && im.style.transform === '' && !box.classList.contains('zoomed'), '滾輪往下縮到底:回到剛好放進框,框恢復原大小');
     zz.zoomTo(100);
     ok(zz.scale === 8, '最多放大 8 倍');
-    box.dispatchEvent(new MouseEvent('dblclick', { clientX: r.left + 10, clientY: r.top + 10, bubbles: true }));
+    box.dispatchEvent(new MouseEvent('dblclick', { clientX: r().left + 10, clientY: r().top + 10, bubbles: true }));
     ok(zz.scale === 1, '雙擊:放大時回到 1×');
-    box.dispatchEvent(new MouseEvent('dblclick', { clientX: r.left + 10, clientY: r.top + 10, bubbles: true }));
-    ok(zz.scale === 2, '雙擊:1× 時放大到 2×');
-    ptr('pointerdown', 50, 50);
+    box.dispatchEvent(new MouseEvent('dblclick', { clientX: r().left + 10, clientY: r().top + 10, bubbles: true }));
+    ok(zz.scale === 2 && near(box.offsetWidth, 400), '雙擊:1× 時放大到 2×,框跟著變大');
     zz.reset(); box.remove();
   }
   // 燈箱裡的鍵盤 + - 0
@@ -330,6 +343,28 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
     report(1.5 * 1048576, 0);
     ok(lab.textContent === '載入原圖中… 1.5 MB', '不知道總大小:只顯示已下載');
     p.close();
+    // 原圖載好:先整張放進畫面(比例 1),左上角顯示目前大小;再按一次到 100%
+    {
+      const cv = document.createElement('canvas'); cv.width = 3000; cv.height = 2000;
+      const cx = cv.getContext('2d'); cx.fillStyle = '#39c'; cx.fillRect(0, 0, 3000, 2000);
+      const big = cv.toDataURL('image/png');
+      const oDoc = frameDoc('<p>頁面</p>');
+      const o = LB.showLightbox(oDoc, { src: 'https://mcp.fda.gov.tw/insert/shapeImg/abc', title: 'O', fetchOriginal: () => Promise.resolve(big) });
+      const ob = o.shadow.querySelector('.zoom');
+      ob.click();
+      const oimg = o.shadow.querySelector('.pane img');
+      await new Promise((r) => { const t0 = Date.now(), t = setInterval(() => { if ((oimg.complete && oimg.naturalWidth) || Date.now() - t0 > 3000) { clearInterval(t); r(); } }, 20); });
+      await wait(50);
+      const rt = o.shadow.querySelector('.ratio').textContent, fitPct = Math.round(oimg.offsetWidth / 3000 * 100);
+      ok(o.zoom.scale === 1 && oimg.naturalWidth === 3000 && oimg.offsetWidth < 3000 && rt === '原圖 ' + fitPct + '%',
+        `原圖載好:先整張放進畫面(比例 1),顯示「${rt}」`);
+      ok(ob.getAttribute('aria-label') === '放大到原圖實際大小（100%）', '原圖載好後,按鈕是「放大到原圖實際大小」');
+      ob.click();
+      ok(o.shadow.querySelector('.ratio').textContent === '原圖 100%' && ob.getAttribute('aria-label') === '縮回畫面大小', `再按一次:100%(${o.shadow.querySelector('.ratio').textContent})`);
+      o.zoom.zoomTo(1);
+      ok(o.shadow.querySelector('.ratio').textContent === '原圖 ' + fitPct + '%', '縮回:比例跟著更新');
+      o.close();
+    }
     // 側欄代載失敗:改讓瀏覽器直接載(還是在載入中)
     const q = LB.showLightbox(pDoc, { src: 'https://mcp.fda.gov.tw/insert/shapeImg/abc', title: 'Q', fetchOriginal: () => Promise.reject(new Error('x')) });
     q.shadow.querySelector('.zoom').click();
