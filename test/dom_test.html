@@ -225,6 +225,63 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   let answered = 'none';
   for (const f of window.__listeners) f({ type: 'seeurmeds:showImage', src: 'https://127.0.0.1:1/z.png', title: 'Z' }, {}, (r) => { answered = r; });
   ok(answered === 'none' && live.querySelectorAll('seeurmeds-lightbox').length === 0, '內容腳本在 iframe 裡:不開燈箱、不回話'); 
+
+  // ───── 仿單 ─────
+  const insHtml = await (await fetch('fixture_mcp_insert.html')).text();
+  const parse = (html) => new DOMParser().parseFromString(html, 'text/html');
+  const ins = SeeUrMeds.parseInsertPage(parse(insHtml));
+  ok(ins.length === 3 && ins[0].name.startsWith('SP070-利克痛錠') && ins[1].name.startsWith('仿單-022122-1') && ins[2].name.startsWith('仿單-022122-2'),
+    `仿單頁:只取「序號|結果」表的 3 個現行檔,照順序(${ins.map((x) => x.name.slice(0, 12)).join(' / ')})`);
+  ok(ins.every((x) => /^https:\/\/mcp\.fda\.gov\.tw\/insert\/pdfcasefile\/i_/.test(x.url)), '仿單網址:相對網址、http:// 都轉成 https://mcp.fda.gov.tw');
+  ok(SeeUrMeds.parseInsertPage(parse(insHtml.replace(/<a [^>]*pdfcasefile[^>]*>[^<]*<\/a>/g, ''))).length === 0, '仿單頁沒有檔案:回空陣列');
+  ok(SeeUrMeds.parseInsertPage(parse(insHtml.replace('/insert/pdfcasefile/i_30b66834', 'https://evil.example/insert/pdfcasefile/i_30b66834'))).length === 2, '仿單頁:別的網站的連結不收');
+  // 快取:第一次連線,之後用快取;過期再查;查無存 1 天;連線失敗不存
+  const store = new Map(), mem = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) };
+  let calls = 0, reply = { ok: true, body: insHtml };
+  const fakeFetch = async (url, opt) => { calls++; fakeFetch.last = { url, opt }; return { ok: reply.ok, status: reply.ok ? 200 : 503, text: async () => reply.body }; };
+  const LIC = '衛署藥製字第022122號', T0 = Date.UTC(2026, 10, 23), DAY = 864e5;
+  const g1 = await SeeUrMeds.getInserts(LIC, { fetch: fakeFetch, storage: mem, parse, now: T0 });
+  ok(g1.length === 3 && calls === 1 && fakeFetch.last.url === 'https://mcp.fda.gov.tw/im_detail_1/' + encodeURIComponent(LIC) && fakeFetch.last.opt.credentials === 'omit',
+    '仿單:第一次向食藥署查,只帶許可證字號、不帶 cookie');
+  await SeeUrMeds.getInserts(LIC, { fetch: fakeFetch, storage: mem, parse, now: T0 + 6 * DAY });
+  ok(calls === 1, '仿單:7 天內用快取,不再連線');
+  await SeeUrMeds.getInserts(LIC, { fetch: fakeFetch, storage: mem, parse, now: T0 + 8 * DAY });
+  ok(calls === 2, '仿單:超過 7 天重新查');
+  reply = { ok: true, body: '<table><tr><th>序號</th><th>結果</th></tr></table>' };
+  const none = await SeeUrMeds.getInserts('X字第000001號', { fetch: fakeFetch, storage: mem, parse, now: T0 });
+  await SeeUrMeds.getInserts('X字第000001號', { fetch: fakeFetch, storage: mem, parse, now: T0 + DAY / 2 });
+  await SeeUrMeds.getInserts('X字第000001號', { fetch: fakeFetch, storage: mem, parse, now: T0 + 2 * DAY });
+  ok(none.length === 0 && calls === 4, '仿單查無:存 1 天,過了再查');
+  reply = { ok: false };
+  let threw = false;
+  try { await SeeUrMeds.getInserts('Y字第000002號', { fetch: fakeFetch, storage: mem, parse, now: T0 }); } catch (e) { threw = true; }
+  ok(threw && !store.has('seeurmeds:insert:Y字第000002號'), '仿單連線失敗:丟錯、不存快取(下次再試)');
+  // 燈箱:載入中 → 檔案清單 + PDF;查無;失敗;只收 mcp.fda.gov.tw 的仿單網址;使用者先關掉就不再開
+  const dDoc = frameDoc('<p>頁面</p>');
+  const dHosts = () => dDoc.querySelectorAll('seeurmeds-lightbox').length;
+  const PAGE = 'https://mcp.fda.gov.tw/im_detail_1/' + encodeURIComponent(LIC);
+  let d = LB.showDocs(dDoc, { token: 1, title: '利克痛錠', page: PAGE, state: 'loading' });
+  ok(d.shadow.querySelector('.bg').getAttribute('aria-busy') === 'true' && d.shadow.querySelector('.wait') && !d.shadow.querySelector('iframe'), '仿單燈箱:先顯示載入中(aria-busy)');
+  d = LB.showDocs(dDoc, { token: 1, title: '利克痛錠', page: PAGE, update: true, files: ins });
+  const fr = d.shadow.querySelector('iframe'), tabsB = d.shadow.querySelectorAll('.tab');
+  ok(dHosts() === 1 && fr && fr.getAttribute('src') === ins[0].url && tabsB.length === 3 && tabsB[0].getAttribute('aria-pressed') === 'true'
+    && !d.shadow.querySelector('.bg').hasAttribute('aria-busy'), '仿單燈箱:載完換成 3 個檔的切換鈕,預設第一個');
+  tabsB[2].click();
+  ok(fr.getAttribute('src') === ins[2].url && fr.title === ins[2].name && tabsB[2].getAttribute('aria-pressed') === 'true'
+    && d.shadow.querySelector('.dhead a').href === ins[2].url, '仿單燈箱:點第 3 個檔,PDF 和「在新視窗開啟」都換過去');
+  dDoc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  ok(dHosts() === 0, '仿單燈箱:Esc 關閉');
+  LB.showDocs(dDoc, { token: 2, title: 'A', page: PAGE, state: 'loading' });
+  dDoc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  ok(LB.showDocs(dDoc, { token: 2, title: 'A', page: PAGE, update: true, files: ins }) === null && dHosts() === 0, '仿單載完前就關掉:之後不再自己開');
+  d = LB.showDocs(dDoc, { token: 3, title: 'A', page: PAGE, update: false, files: [] });
+  ok(/查無/.test(d.shadow.querySelector('.err').textContent) && d.shadow.querySelector('.err a').href === PAGE, '仿單查無:說查無,附食藥署仿單頁連結');
+  d = LB.showDocs(dDoc, { token: 4, title: 'A', page: PAGE, error: true });
+  ok(/讀取失敗/.test(d.shadow.querySelector('.err').textContent) && /重試/.test(d.shadow.querySelector('.err').textContent), '仿單連線失敗:說讀取失敗、可以重試');
+  d = LB.showDocs(dDoc, { token: 5, title: 'A', page: 'https://evil.example/im_detail_1/x',
+    files: [{ name: 'x', url: 'https://evil.example/insert/pdfcasefile/i_x' }, { name: 'y', url: 'http://mcp.fda.gov.tw/insert/pdfcasefile/i_y' }, { name: 'z', url: 'https://mcp.fda.gov.tw/other/i_z' }] });
+  ok(!d.shadow.querySelector('iframe') && !d.shadow.querySelector('.err a'), '仿單燈箱:別的網站、http、別的路徑都不放進 iframe,也不給連結');
+  d.close();
   // 健保雲端表格頁:照舊用表格,不會被新讀法蓋掉
   const tablePage = frameDoc(await (await fetch('fixture_split_header.html')).text());
   const tm = SeeUrMeds.readPageMeds(tablePage), tm0 = SeeUrMeds.readMeds(tablePage);

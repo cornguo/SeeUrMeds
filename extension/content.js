@@ -9,10 +9,13 @@
     if (meds || labs) sendResponse({ meds, labs });   // 沒有表格的 frame 不回話,讓有表格的 frame 回
   });
 
-  // 側欄點外觀照:在頁面上開燈箱放大(只在最上層的 frame 開,免得每個 frame 各開一個)
+  // 側欄點外觀照或「仿單」:在頁面上開燈箱(只在最上層的 frame 開,免得每個 frame 各開一個)
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (!msg || msg.type !== 'seeurmeds:showImage' || window !== window.top) return;
-    self.SeeUrMedsLightbox.showLightbox(document, { src: msg.src, title: msg.title });
+    if (!msg || window !== window.top) return;
+    const lb = self.SeeUrMedsLightbox;
+    if (msg.type === 'seeurmeds:showImage') lb.showLightbox(document, { src: msg.src, title: msg.title });
+    else if (msg.type === 'seeurmeds:showDocs') lb.showDocs(document, msg);
+    else return;
     sendResponse(true);
   });
 

@@ -242,6 +242,43 @@
       .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   }
 
+  // ───────── 仿單(食藥署 mcp.fda.gov.tw/im_detail_1/<許可證字號>) ─────────
+  const MCP = 'https://mcp.fda.gov.tw';
+  // 現行仿單 = 表頭剛好是「序號|結果」那張表裡的 /insert/pdfcasefile/ 連結(版本表、歷史仿單不算);一律轉成 https、只收 mcp.fda.gov.tw
+  function parseInsertPage(doc) {
+    for (const table of doc.querySelectorAll('table')) {
+      const head = table.rows && table.rows[0];
+      if (!head || squash(head.textContent) !== '序號結果') continue;
+      const files = [];
+      for (const a of table.querySelectorAll('a[href*="/insert/pdfcasefile/"]')) {
+        try {
+          const u = new URL(a.getAttribute('href'), MCP);
+          if (u.hostname !== 'mcp.fda.gov.tw') continue;
+          u.protocol = 'https:';
+          files.push({ name: clean(a.textContent) || '仿單', url: u.href });
+        } catch (e) { /* 壞掉的網址略過 */ }
+      }
+      if (files.length) return files;
+    }
+    return [];
+  }
+
+  // 只在使用者按「仿單」時才連線,只帶許可證字號。結果存在 storage(有檔案 7 天、查無 1 天);連線失敗不存,下次再試
+  const INSERT_DAYS = { found: 7, none: 1 };
+  const insertUrl = (license) => MCP + '/im_detail_1/' + encodeURIComponent(license);
+  async function getInserts(license, { fetch: get, storage, parse, now = Date.now() }) {
+    const key = 'seeurmeds:insert:' + license;
+    try {
+      const c = JSON.parse(storage.getItem(key));
+      if (c && Array.isArray(c.files) && now - c.t < (c.files.length ? INSERT_DAYS.found : INSERT_DAYS.none) * 864e5) return c.files;
+    } catch (e) { /* 沒有快取 */ }
+    const r = await get(insertUrl(license), { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const files = parseInsertPage(parse(await r.text()));
+    try { storage.setItem(key, JSON.stringify({ t: now, files })); } catch (e) { /* 存不了就算了 */ }
+    return files;
+  }
+
   // 用許可證字號找(食藥署許可證頁有字號,比藥名準)
   function lookupLicense(data, license) {
     if (!data._byLic) Object.defineProperty(data, '_byLic', { value: new Map(data.lic.map((r, i) => [r[0], i])) });
@@ -480,7 +517,7 @@
     return out.filter((c) => c.items.length);
   }
 
-  const api = { icdCode, normName, readMeds, readMhbMeds, readFdaLicense, readPageMeds, groupMeds, lookup, lookupLicense, findMedTable,
+  const api = { icdCode, normName, readMeds, readMhbMeds, readFdaLicense, readPageMeds, groupMeds, lookup, lookupLicense, parseInsertPage, getInserts, insertUrl, findMedTable,
     readLabs, findLabTable, normLabName, labCtx, matchLab, parseResult, parseRef, labFlag, dateNum, groupLabs, longTermMeds };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SeeUrMeds = api;

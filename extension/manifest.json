@@ -7,6 +7,7 @@
   "description": "在健保雲端查詢系統旁邊列出病人用藥的外觀，並把不同院所的同一種檢驗整理在一起、畫出趨勢。全部在本機瀏覽器處理，不外送病人資料。",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel"],
+  "host_permissions": ["https://mcp.fda.gov.tw/*"],
   "action": { "default_title": "藥看仔細 SeeUrMeds" },
   "side_panel": { "default_path": "panel.html" },
   "background": { "service_worker": "background.js" },

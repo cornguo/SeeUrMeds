@@ -63,6 +63,14 @@
       a.href = m.info; a.target = '_blank'; a.rel = 'noopener noreferrer';
       body.append(a);
     }
+    const license = (info && info.license) || m.license;
+    if (license) {
+      const btn = el('button', 'docbtn', '仿單');
+      btn.type = 'button';
+      btn.title = '看食藥署的仿單（會向食藥署查這個許可證字號）';
+      btn.addEventListener('click', () => showInserts(license, (info && info.name_zh) || m.alt || m.drug));
+      body.append(btn);
+    }
     const use = [m.usage, m.days && m.days + ' 天', m.qty && '總量 ' + m.qty].filter(Boolean).join('・');
     if (use) body.append(el('div', 'sub', use));
     card.append(pic, body);
@@ -170,13 +178,33 @@
     status.textContent = `畫面上 ${labs.length} 筆，整理成 ${kinds} 種，${trend} 種有兩次以上可看趨勢。異常值變色：↑ 紅、↓ 藍，依各院所自己的參考值；健保雲端標紅的列也算。單位不同不換算。只讀目前這一頁顯示的列。`;
   }
 
-  // 點外觀照:請健保雲端/健康存摺那一頁開燈箱(畫面大);那一頁沒有內容腳本就在側欄裡開
-  async function zoom(src, title) {
+  // 燈箱開在健保雲端/健康存摺那一頁(畫面大);那一頁沒有內容腳本就開在側欄裡。
+  // 回傳一個函式,之後的更新(例:仿單載完)送到同一個地方
+  async function openOverlay(msg) {
+    const LB = self.SeeUrMedsLightbox;
+    const local = (m) => (m.type === 'seeurmeds:showDocs' ? LB.showDocs(document, m) : LB.showLightbox(document, m));
     try {
       const id = await activeTabId();
-      if (id !== null && await chrome.tabs.sendMessage(id, { type: 'seeurmeds:showImage', src, title }, { frameId: 0 })) return;
+      if (id !== null && await chrome.tabs.sendMessage(id, msg, { frameId: 0 })) {
+        return (m) => chrome.tabs.sendMessage(id, m, { frameId: 0 }).catch(() => {});
+      }
     } catch (e) { /* 這個分頁沒有內容腳本 */ }
-    self.SeeUrMedsLightbox.showLightbox(document, { src, title });
+    local(msg);
+    return local;
+  }
+  const zoom = (src, title) => openOverlay({ type: 'seeurmeds:showImage', src, title });
+
+  // 按「仿單」:先開框顯示載入中,再向食藥署查(只帶許可證字號),查到就在框裡顯示 PDF
+  let docsToken = 0;
+  const storage = (() => { try { return window.localStorage; } catch (e) { return { getItem: () => null, setItem() {} }; } })();
+  async function showInserts(license, title) {
+    const token = ++docsToken, page = self.SeeUrMeds.insertUrl(license);
+    const send = await openOverlay({ type: 'seeurmeds:showDocs', token, title, page, state: 'loading' });
+    let res;
+    try {
+      res = { files: await self.SeeUrMeds.getInserts(license, { fetch, storage, parse: (html) => new DOMParser().parseFromString(html, 'text/html') }) };
+    } catch (e) { res = { error: true }; }
+    send({ type: 'seeurmeds:showDocs', token, title, page, update: true, ...res });
   }
 
   async function activeTabId() {
