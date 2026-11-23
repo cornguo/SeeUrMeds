@@ -53,6 +53,7 @@
     } else {
       body.append(el('div', 'sub nomatch', '對照表裡找不到這個藥名（中藥濃縮製劑沒有外觀資料）'));
     }
+    if (m.cls) body.append(el('span', 'tag', m.cls));      // 健康存摺才有的藥理分類,例「降血壓藥」
     const use = [m.usage, m.days && m.days + ' 天', m.qty && '總量 ' + m.qty].filter(Boolean).join('・');
     if (use) body.append(el('div', 'sub', use));
     card.append(pic, body);
@@ -177,7 +178,7 @@
     if (!meds && labs) return renderLabs(labs);
     if (!meds) {
       list.replaceChildren();
-      status.textContent = '這個分頁找不到用藥或檢驗表格。請開啟健保雲端查詢系統的「雲端藥歷」或「檢查與檢驗 → 檢查檢驗結果」，查到病人後再按「重新讀取」。剛安裝或更新後要先重新整理健保雲端那一頁。';
+      status.textContent = '這個分頁找不到用藥或檢驗表格。請開啟健保雲端查詢系統的「雲端藥歷」或「檢查與檢驗 → 檢查檢驗結果」，查到病人後再按「重新讀取」；或開健康存摺的「用藥紀錄詳細資料」。剛安裝或更新後要先重新整理那一頁。';
       return;
     }
     if (!meds.length) { list.replaceChildren(); status.textContent = '用藥表格是空的。'; return; }

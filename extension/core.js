@@ -111,6 +111,55 @@
     return meds;
   }
 
+  // ───────── 健康存摺「用藥紀錄詳細資料」 ─────────
+  // 這頁沒有 <table>:每個欄位是 <li><span class="title">標籤</span>(中間夾隱藏 input)<span class="ctn">值</span></li>。
+  // 標籤一樣去空白後用「包含」比對。只在找不到用藥表格時才用,健保雲端的表格比對不受影響
+  const liLabel = (li) => { const t = li.querySelector('.title'); return t ? squash(t.textContent) : ''; };
+  function liValue(li) {
+    const v = li.querySelector('.ctn');
+    if (v) return cellText(v);
+    const t = li.querySelector('.title');
+    return clean(li.textContent.replace(t ? t.textContent : '', ''));
+  }
+  const labeled = (root, label) => Array.from(root.querySelectorAll('li')).filter((li) => liLabel(li).includes(label));
+  const field = (root, label) => { const li = labeled(root, label)[0]; return li ? liValue(li) : ''; };
+  // 從 el 往上找,第一個含有 label 欄位的祖先
+  function upTo(el, label) {
+    for (let p = el; p && p.querySelectorAll; p = p.parentElement) if (labeled(p, label).length) return p;
+    return null;
+  }
+
+  function readMhbMeds(doc) {
+    const names = labeled(doc, '醫囑名稱');
+    if (!names.length) return null;
+    const meds = [];
+    for (const li of names) {
+      const drug = liValue(li).replace(/\n/g, ' ');
+      if (!drug) continue;
+      // 一筆藥品醫囑一個 .blue_group;沒有這個 class 就往上找到含「給藥日數」的那層
+      const group = li.closest('.blue_group') || upTo(li, '給藥日數') || li.parentElement;
+      const record = upTo(group, '醫事機構') || doc;
+      const cal = record.querySelector('.calendar');
+      const date = /\d{2,4}\/\d{1,2}\/\d{1,2}/.exec(cal ? cal.textContent : '');   // 「115/11/10　藥局」→ 115/11/10
+      meds.push({
+        drug,
+        ingredient: '',
+        date: date ? date[0] : '',
+        source: field(record, '醫事機構').split('\n')[0],
+        usage: '',
+        days: squash(field(group, '給藥日數')).replace(/天$/, ''),
+        qty: squash(field(group, '藥品用量')),
+        icd: icdCode(field(record, '疾病分類')),      // 「I10/本態性(原發性)高血壓」→ I10
+        code: squash(field(group, '醫囑代碼')),
+        cls: field(group, '藥品藥理分類'),
+      });
+    }
+    return meds;
+  }
+
+  // 內容腳本用:先找健保雲端的用藥表格,找不到再看是不是健康存摺的用藥明細
+  const readPageMeds = (doc) => readMeds(doc) || readMhbMeds(doc);
+
   // 依就醫日期(新到舊)+ 院所分組;同組同藥合併
   function groupMeds(meds) {
     const groups = new Map();
@@ -354,7 +403,7 @@
     return out.filter((c) => c.items.length);
   }
 
-  const api = { icdCode, normName, readMeds, groupMeds, lookup, findMedTable,
+  const api = { icdCode, normName, readMeds, readMhbMeds, readPageMeds, groupMeds, lookup, findMedTable,
     readLabs, findLabTable, normLabName, labCtx, matchLab, parseResult, parseRef, labFlag, dateNum, groupLabs, longTermMeds };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SeeUrMeds = api;

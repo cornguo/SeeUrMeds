@@ -13,7 +13,7 @@
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "content_scripts": [
     {
-      "matches": ["https://medcloud2.nhi.gov.tw/*", "https://medcloud.nhi.gov.tw/*"],
+      "matches": ["https://medcloud2.nhi.gov.tw/*", "https://medcloud.nhi.gov.tw/*", "https://myhealthbank.nhi.gov.tw/*"],
       "js": ["core.js", "content.js"],
       "all_frames": true,
       "run_at": "document_idle"

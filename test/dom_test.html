@@ -53,6 +53,46 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   const empty = SeeUrMeds.readLabs(f.contentDocument);
   ok(Array.isArray(empty) && empty.length === 0, '只有表頭:回空陣列不出錯');
   ok(SeeUrMeds.readLabs(document) === null, '沒有檢驗表格:回 null');
+
+  // ───── 健康存摺「用藥紀錄詳細資料」:沒有表格,欄位是 li 裡的 title / ctn ─────
+  const frameDoc = (html) => {
+    const fr = document.createElement('iframe'); fr.style.cssText = 'position:absolute;left:-9999px;width:1200px;height:600px';
+    document.body.append(fr); fr.contentDocument.open(); fr.contentDocument.write('<!doctype html><meta charset=utf-8>' + html); fr.contentDocument.close();
+    return fr.contentDocument;
+  };
+  const mhbHtml = await (await fetch('fixture_myhealthbank.html')).text();
+  const mhb = frameDoc(mhbHtml);
+  ok(SeeUrMeds.readMeds(mhb) === null, '健康存摺:舊的表格讀法照樣讀不到(沒改)');
+  const mm = SeeUrMeds.readPageMeds(mhb);
+  ok(mm && mm.length === 3, `健康存摺:讀到 3 筆醫囑(實得 ${mm ? mm.length : 'null'})`);
+  if (mm && mm.length === 3) {
+    const [a, b] = mm;
+    ok(a.drug === 'NORVASC TABLETS 5MG' && a.date === '115/11/10' && a.source === '範例藥局' && a.icd === 'I10',
+      `健康存摺:藥名、日期、院所、ICD 對得上(${[a.drug, a.date, a.source, a.icd].join('|')})`);
+    ok(a.days === '28' && a.qty === '28' && a.code === 'AC00000001' && a.cls === '降血壓藥',
+      `健康存摺:天數、用量、醫囑代碼、藥理分類(${[a.days, a.qty, a.code, a.cls].join('|')})`);
+    ok(b.drug === 'GLUCOPHAGE FILM-COATED TABLETS 500MG' && b.qty === '56' && b.cls === '降血糖藥' && b.date === '115/11/10',
+      `健康存摺:第二筆醫囑各自的欄位(${[b.drug, b.qty, b.cls].join('|')})`);
+    const data = await (await fetch('../extension/data/drugs.json')).json();
+    ok(!!SeeUrMeds.lookup(data, a.drug) && SeeUrMeds.lookup(data, mm[2].drug) === null, '健康存摺:醫囑名稱照樣用藥名對照表');
+  }
+  ok(SeeUrMeds.readLabs(mhb) === null, '健康存摺:不會被當成檢驗頁');
+  // 沒有 blue_group 這個 class 也要讀得到(往上找含「給藥日數」的那層)
+  const noCls = frameDoc(mhbHtml.replace(/class="blue_group"/g, 'class="g"'));
+  const nc = SeeUrMeds.readPageMeds(noCls);
+  ok(nc && nc.length === 3 && nc[1].qty === '56' && nc[1].source === '範例藥局', `健康存摺沒有 blue_group:照樣分得開(${nc && nc.map((m) => m.qty).join(',')})`);
+  // 標籤有空白、換行也認得
+  const sp = frameDoc(mhbHtml.replace(/>醫囑名稱</g, '> 醫囑\n名稱 <').replace(/>醫事機構</g, '>醫事 機構<'));
+  const sm = SeeUrMeds.readPageMeds(sp);
+  ok(sm && sm.length === 3 && sm[0].source === '範例藥局', '健康存摺:標籤夾空白、換行也認得');
+  // 健保雲端表格頁:照舊用表格,不會被新讀法蓋掉
+  const tablePage = frameDoc(await (await fetch('fixture_split_header.html')).text());
+  const tm = SeeUrMeds.readPageMeds(tablePage), tm0 = SeeUrMeds.readMeds(tablePage);
+  ok(tm && tm0 && JSON.stringify(tm) === JSON.stringify(tm0) && tm.length > 0, `健保雲端表格頁:結果跟原本 readMeds 一模一樣(${tm && tm.length} 筆)`);
+  const both = frameDoc((await (await fetch('fixture_one_table.html')).text()) + mhbHtml);
+  const bm = SeeUrMeds.readPageMeds(both);
+  ok(bm && bm.every((m) => m.cls === undefined), '同一頁兩種都有:用表格的結果');
+  ok(SeeUrMeds.readPageMeds(frameDoc('<ul><li><span class="title">醫事機構</span><span class="ctn">x</span></li></ul>')) === null, '沒有醫囑名稱:回 null');
   document.getElementById('out').textContent = log.join('\n') + `\n\nRESULT ${fail ? fail + ' FAILED' : 'ALL PASS'} (${log.length})`;
 })().catch((e) => { document.getElementById('out').textContent = 'ERROR ' + e.stack; });
 </script>

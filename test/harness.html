@@ -16,7 +16,7 @@ window.chrome = {
   runtime: { getURL: (p) => '../extension/' + p, onMessage: { addListener() {} } },
   tabs: {
     query: async () => [{ id: 1 }], onActivated: { addListener() {} },
-    sendMessage: async () => { await ready; const meds = SeeUrMeds.readMeds(frame.contentDocument), labs = meds ? null : SeeUrMeds.readLabs(frame.contentDocument); window.__meds = meds; window.__labs = labs; return meds || labs ? { meds, labs } : undefined; },
+    sendMessage: async () => { await ready; const meds = SeeUrMeds.readPageMeds(frame.contentDocument), labs = meds ? null : SeeUrMeds.readLabs(frame.contentDocument); window.__meds = meds; window.__labs = labs; return meds || labs ? { meds, labs } : undefined; },
   },
 };
 </script>

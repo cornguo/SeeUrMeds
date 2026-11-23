@@ -28,6 +28,7 @@ h2 .icd { font-weight:600; color:var(--accent); font-family:ui-monospace,Menlo,C
 .look b { font-weight:600; }
 .tag { display:inline-block; margin-top:4px; padding:0 6px; border-radius:4px; border:1px solid var(--line); font-size:12px; color:var(--sub); }
 .lic { display:inline-block; margin:4px 0 0 6px; font-size:12px; color:var(--sub); }
+.tag + .tag, .lic + .tag { margin-left:6px; }
 .nomatch { color:var(--warn); }
 footer { padding:12px; color:var(--sub); font-size:12px; border-top:1px solid var(--line); }
 .flabs, body.labs .fmeds { display:none; } body.labs .flabs { display:inline; }
