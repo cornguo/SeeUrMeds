@@ -1,6 +1,8 @@
 (function () {
   'use strict';
-  const { groupMeds, lookup, groupLabs, longTermMeds } = self.SeeUrMeds;
+  const { groupMeds, lookup, lookupLicense, groupLabs, longTermMeds } = self.SeeUrMeds;
+  // 有許可證字號(食藥署許可證頁)就用字號找,否則用藥名
+  const findDrug = (data, m) => (m.license && lookupLicense(data, m.license)) || lookup(data, m.drug);
   const IMG = 'https://mcp.fda.gov.tw/insert/shapeImg/';
   const $ = (id) => document.getElementById(id);
   let dataPromise = null, labDictPromise = null;
@@ -209,7 +211,7 @@
       box.append(el('summary', '', `長期用藥（近半年、28 天以上）${long.length} 種`));
       const ul = el('ul');
       for (const m of long) {
-        const info = lookup(data, m.drug);
+        const info = findDrug(data, m);
         const li = el('li');
         li.append(el('b', '', m.drug));
         if (info && info.name_zh) li.append(' ', el('span', 'zh', info.name_zh));
@@ -222,12 +224,12 @@
       frag.append(box);
     }
     for (const g of groupMeds(meds)) {
-      const h = el('h2', '', g.date || '（沒有日期）');
+      const h = el('h2', '', g.date || (g.items[0] && g.items[0].license) || '（沒有日期）');   // 食藥署許可證頁沒有就醫日期,標題放字號
       if (g.icd) h.append(el('span', 'icd', g.icd));
       h.append(el('small', '', g.source));
       frag.append(h);
       for (const m of g.items) {
-        const info = lookup(data, m.drug);
+        const info = findDrug(data, m);
         total++; if (info && info.img) hit++;
         frag.append(medCard(m, info));
       }

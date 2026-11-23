@@ -10,6 +10,7 @@
 <script src="../extension/lightbox.js"></script>
 <script>
 // 假的 chrome API:從 iframe 裡的假雲端藥歷頁讀表格
+// ?fda=1:食藥署許可證頁(真的只在 lmspiq.fda.gov.tw 讀,這裡是本機網址,所以直接用 readFdaLicense)
 const fixture = new URLSearchParams(location.search).get('f') || 'fixture_one_table.html';
 const frame = document.getElementById('page');
 const ready = new Promise((ok) => { frame.onload = ok; frame.style.cssText = 'position:absolute;left:-9999px;width:1200px;height:800px'; frame.src = fixture; });
@@ -17,7 +18,7 @@ window.chrome = {
   runtime: { getURL: (p) => '../extension/' + p, onMessage: { addListener() {} } },
   tabs: {
     query: async () => [{ id: 1 }], onActivated: { addListener() {} },
-    sendMessage: async (_id, msg) => { if (msg && msg.type === 'seeurmeds:showImage') return undefined; await ready; const meds = SeeUrMeds.readPageMeds(frame.contentDocument), labs = meds ? null : SeeUrMeds.readLabs(frame.contentDocument); window.__meds = meds; window.__labs = labs; return meds || labs ? { meds, labs } : undefined; },
+    sendMessage: async (_id, msg) => { if (msg && msg.type === 'seeurmeds:showImage') return undefined; await ready; const meds = (new URLSearchParams(location.search).has('fda') ? SeeUrMeds.readFdaLicense : SeeUrMeds.readPageMeds)(frame.contentDocument), labs = meds ? null : SeeUrMeds.readLabs(frame.contentDocument); window.__meds = meds; window.__labs = labs; return meds || labs ? { meds, labs } : undefined; },
   },
 };
 </script>

@@ -201,7 +201,31 @@
   }
 
   // 內容腳本用:先找健保雲端的用藥表格,找不到再看是不是健康存摺的用藥明細
-  const readPageMeds = (doc) => readMeds(doc) || readMhbMeds(doc);
+  // ───────── 食藥署藥品許可證頁(lmspiq.fda.gov.tw DRPIQ1000Result) ─────────
+  // 一顆藥,不是病人紀錄。標籤是 td.header-cell,值是緊接的 td.cell;許可證字號在 td.title。
+  // 資料要等幾秒才來,之前品名都是「--」,這時回 null,等 MutationObserver 下一次再讀
+  function readFdaLicense(doc) {
+    const lic = Array.from(doc.querySelectorAll('td.title'), (td) => squash(td.textContent)).find((t) => /字第\d{6}號$/.test(t));
+    if (!lic) return null;
+    const pairs = {};
+    for (const td of doc.querySelectorAll('td.header-cell')) {
+      const k = squash(td.textContent), v = td.nextElementSibling;
+      if (!(k in pairs) && v && v.classList.contains('cell')) pairs[k] = clean(v.textContent);
+    }
+    if (!('中文品名' in pairs) || !('英文品名' in pairs)) return null;
+    const val = (k) => (pairs[k] && pairs[k] !== '--' ? pairs[k] : '');
+    const en = val('英文品名'), zh = val('中文品名');
+    if (!en) return null;
+    return [{
+      drug: en, alt: zh !== en ? zh : '', license: lic,
+      ingredient: val('主成分略述'), cls: val('藥品類別'),
+      date: '', source: val('藥商名稱'), usage: '', days: '', qty: '', icd: '', code: lic,
+    }];
+  }
+  const isFdaPage = (doc) => !!(doc.location && doc.location.hostname === 'lmspiq.fda.gov.tw');
+
+  // 內容腳本用:健保雲端的用藥表格 → 健康存摺的用藥明細 → 食藥署許可證頁(只在那個網站),依序找
+  const readPageMeds = (doc) => readMeds(doc) || readMhbMeds(doc) || (isFdaPage(doc) ? readFdaLicense(doc) : null);
 
   // 依就醫日期(新到舊)+ 院所分組;同組同藥合併
   function groupMeds(meds) {
@@ -216,6 +240,16 @@
     return Array.from(groups.values())
       .map((g) => ({ date: g.date, source: g.source, icd: g.icd, items: Array.from(g.items.values()) }))
       .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  }
+
+  // 用許可證字號找(食藥署許可證頁有字號,比藥名準)
+  function lookupLicense(data, license) {
+    if (!data._byLic) Object.defineProperty(data, '_byLic', { value: new Map(data.lic.map((r, i) => [r[0], i])) });
+    const i = data._byLic.get(license);
+    if (i === undefined) return null;
+    const row = data.lic[i], o = {};
+    data.fields.forEach((f, j) => { o[f] = row[j] ?? ''; });
+    return o;
   }
 
   function lookup(data, drugName) {
@@ -446,7 +480,7 @@
     return out.filter((c) => c.items.length);
   }
 
-  const api = { icdCode, normName, readMeds, readMhbMeds, readPageMeds, groupMeds, lookup, findMedTable,
+  const api = { icdCode, normName, readMeds, readMhbMeds, readFdaLicense, readPageMeds, groupMeds, lookup, lookupLicense, findMedTable,
     readLabs, findLabTable, normLabName, labCtx, matchLab, parseResult, parseRef, labFlag, dateNum, groupLabs, longTermMeds };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SeeUrMeds = api;

@@ -135,6 +135,24 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   const colon = SeeUrMeds.readPageMeds(frameDoc(noInput.replace(/>醫囑名稱</g, '>醫囑名稱：<')));
   ok(colon && colon.length === 3, '標籤後面有冒號(醫囑名稱：)照樣認得');
 
+  // ───── 食藥署藥品許可證頁 ─────
+  const fdaHtml = await (await fetch('fixture_fda_license.html')).text();
+  const fdaDoc = frameDoc(fdaHtml);
+  const fd = SeeUrMeds.readFdaLicense(fdaDoc);
+  ok(fd && fd.length === 1 && fd[0].drug === 'LACTAM TABLETS "SINPHAR"(ACETAMINOPHEN)' && fd[0].alt === '"杏輝"利克痛錠（乙醯胺酚）'
+    && fd[0].license === '衛署藥製字第022122號' && fd[0].cls === '醫師藥師藥劑生指示藥品' && fd[0].ingredient === 'ACETAMINOPHEN (EQ TO PARACETAMOL)' && fd[0].date === '',
+    `許可證頁:一顆藥,英文品名、中文品名、字號、類別、成分(${fd && [fd[0].drug, fd[0].license, fd[0].cls].join('|')})`);
+  ok(SeeUrMeds.readFdaLicense(frameDoc(fdaHtml.replace(/<td class="cell css-2def">[^<]*<\/td>/g, '<td class="cell css-2def">--</td>'))) === null,
+    '許可證頁還在載入(品名都是 --):回 null');
+  ok(SeeUrMeds.readFdaLicense(frameDoc(fdaHtml.replace('>英文品名<', '>英文名<'))) === null, '許可證頁沒有英文品名欄:不算');
+  ok(SeeUrMeds.readMeds(fdaDoc) === null && SeeUrMeds.readMhbMeds(fdaDoc) === null && SeeUrMeds.readLabs(fdaDoc) === null,
+    '許可證頁:健保雲端、健康存摺、檢驗的讀法都不會誤認');
+  ok(SeeUrMeds.readPageMeds(fdaDoc) === null, '許可證頁讀法只在 lmspiq.fda.gov.tw 用(這裡是本機網址)');
+  ok(SeeUrMeds.readFdaLicense(mhb) === null && SeeUrMeds.readFdaLicense(frameDoc(await (await fetch('fixture_split_header.html')).text())) === null, '健康存摺、健保雲端頁不會被當成許可證頁');
+  const fdData = await (await fetch('../extension/data/drugs.json')).json();
+  const byLic = fd && SeeUrMeds.lookupLicense(fdData, fd[0].license);
+  ok(byLic && byLic.img && byLic.name_zh === '"杏輝"利克痛錠（乙醯胺酚）', '許可證頁:用字號在對照表找到外觀照');
+
   // ───── 外觀照載入中(卡片和燈箱共用 loadPhoto) ─────
   {
     const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
