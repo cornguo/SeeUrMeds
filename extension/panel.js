@@ -24,11 +24,11 @@
       img.loading = 'lazy';
       img.referrerPolicy = 'no-referrer';
       img.alt = info.name_zh || m.drug;
-      img.title = '點一下看原圖';
+      img.title = '點一下放大';
       // 食藥署有的照片網址要多 _img_1;對照表 2026-11-16 版把它去掉了,讀不到就補上再試一次
       const srcs = [IMG + info.img];
       if (!/_img_\d+$/.test(info.img)) srcs.push(IMG + info.img + '_img_1');
-      img.addEventListener('click', () => zoom(img.src + '?c=o', [m.drug, info.name_zh].filter(Boolean).join('　')));
+      img.addEventListener('click', () => zoom(img.src, [m.drug, info.name_zh].filter(Boolean).join('　')));
       pic.append(img);
       self.SeeUrMedsLightbox.loadPhoto(img, srcs, pic, () => { pic.textContent = '外觀照讀取失敗'; });   // 兩個網址都失敗才算
     } else {
