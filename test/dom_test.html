@@ -264,6 +264,9 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
     `仿單頁:只取「序號|結果」表的 3 個現行檔,照順序(${ins.map((x) => x.name.slice(0, 12)).join(' / ')})`);
   ok(ins.every((x) => /^https:\/\/mcp\.fda\.gov\.tw\/insert\/pdfcasefile\/i_/.test(x.url)), '仿單網址:相對網址、http:// 都轉成 https://mcp.fda.gov.tw');
   ok(SeeUrMeds.parseInsertPage(parse(insHtml.replace(/<a [^>]*pdfcasefile[^>]*>[^<]*<\/a>/g, ''))).length === 0, '仿單頁沒有檔案:回空陣列');
+  const insPdf = SeeUrMeds.parseInsertPage(parse(await (await fetch('fixture_mcp_insert_pdf.html')).text()));
+  ok(insPdf.length === 1 && insPdf[0].name.startsWith('舒脈康膜衣錠-中文仿單') && /^https:\/\/mcp\.fda\.gov\.tw\/insert\/pdfcasefile\/i_2a98b94b/.test(insPdf[0].url),
+    `轉到 im_detail_pdf 的頁:仿單在「項次|檔案名稱|上傳日期」表也讀得到(${insPdf.map((x) => x.name.slice(0, 14)).join(',')})`);
   ok(SeeUrMeds.parseInsertPage(parse(insHtml.replace('/insert/pdfcasefile/i_30b66834', 'https://evil.example/insert/pdfcasefile/i_30b66834'))).length === 2, '仿單頁:別的網站的連結不收');
   // 快取:第一次連線,之後用快取;過期再查;查無存 1 天;連線失敗不存
   const store = new Map(), mem = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) };
@@ -285,7 +288,7 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   reply = { ok: false };
   let threw = false;
   try { await SeeUrMeds.getInserts('Y字第000002號', { fetch: fakeFetch, storage: mem, parse, now: T0 }); } catch (e) { threw = true; }
-  ok(threw && !store.has('seeurmeds:insert:Y字第000002號'), '仿單連線失敗:丟錯、不存快取(下次再試)');
+  ok(threw && !store.has('seeurmeds:insert2:Y字第000002號'), '仿單連線失敗:丟錯、不存快取(下次再試)');
   // 燈箱:載入中 → 檔案清單 + PDF;查無;失敗;只收 mcp.fda.gov.tw 的仿單網址;使用者先關掉就不再開
   const dDoc = frameDoc('<p>頁面</p>');
   const dHosts = () => dDoc.querySelectorAll('seeurmeds-lightbox').length;

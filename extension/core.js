@@ -244,11 +244,20 @@
 
   // ───────── 仿單(食藥署 mcp.fda.gov.tw/im_detail_1/<許可證字號>) ─────────
   const MCP = 'https://mcp.fda.gov.tw';
-  // 現行仿單 = 表頭剛好是「序號|結果」那張表裡的 /insert/pdfcasefile/ 連結(版本表、歷史仿單不算);一律轉成 https、只收 mcp.fda.gov.tw
+  // 現行仿單 = 表頭剛好是「序號|結果」那張表裡的 /insert/pdfcasefile/ 連結(版本表、歷史仿單不算)。
+  // 有的字號會被轉到 /im_detail_pdf/ 頁,那裡仿單放在「項次|檔案名稱|上傳日期」表;一般頁的這種表放別的附件、沒有 pdfcasefile 連結。
+  // 先找「序號|結果」,沒有才找「項次|檔案名稱|上傳日期」。一律轉成 https、只收 mcp.fda.gov.tw
   function parseInsertPage(doc) {
+    for (const want of ['序號結果', '項次檔案名稱上傳日期']) {
+      const files = insertFiles(doc, want);
+      if (files.length) return files;
+    }
+    return [];
+  }
+  function insertFiles(doc, want) {
     for (const table of doc.querySelectorAll('table')) {
       const head = table.rows && table.rows[0];
-      if (!head || squash(head.textContent) !== '序號結果') continue;
+      if (!head || squash(head.textContent) !== want) continue;
       const files = [];
       for (const a of table.querySelectorAll('a[href*="/insert/pdfcasefile/"]')) {
         try {
@@ -267,7 +276,7 @@
   const INSERT_DAYS = { found: 7, none: 1 };
   const insertUrl = (license) => MCP + '/im_detail_1/' + encodeURIComponent(license);
   async function getInserts(license, { fetch: get, storage, parse, now = Date.now() }) {
-    const key = 'seeurmeds:insert:' + license;
+    const key = 'seeurmeds:insert2:' + license;   // 2:im_detail_pdf 頁也讀得到之後,舊的「查無」快取不用
     try {
       const c = JSON.parse(storage.getItem(key));
       if (c && Array.isArray(c.files) && now - c.t < (c.files.length ? INSERT_DAYS.found : INSERT_DAYS.none) * 864e5) return c.files;
