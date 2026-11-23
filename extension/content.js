@@ -10,10 +10,20 @@
   });
 
   // 側欄點外觀照或「仿單」:在頁面上開燈箱(只在最上層的 frame 開,免得每個 frame 各開一個)
+  // 原圖由側欄代載(它有權限),進度一路傳回來
+  const progress = new Map();
+  const fetchOriginal = (url, onProgress) => new Promise((ok, no) => {
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2);
+    progress.set(id, onProgress);
+    const end = () => progress.delete(id);
+    chrome.runtime.sendMessage({ type: 'seeurmeds:fetchOriginal', url, id })
+      .then((r) => { end(); if (r && r.data) ok(r.data); else no(new Error('側欄沒有載到')); }, (e) => { end(); no(e); });
+  });
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || window !== window.top) return;
     const lb = self.SeeUrMedsLightbox;
-    if (msg.type === 'seeurmeds:showImage') lb.showLightbox(document, { src: msg.src, title: msg.title });
+    if (msg.type === 'seeurmeds:originalProgress') { const f = progress.get(msg.id); if (f) f(msg.got, msg.total); return; }
+    if (msg.type === 'seeurmeds:showImage') lb.showLightbox(document, { src: msg.src, title: msg.title, fetchOriginal });
     else if (msg.type === 'seeurmeds:showDocs') lb.showDocs(document, msg);
     else return;
     sendResponse(true);

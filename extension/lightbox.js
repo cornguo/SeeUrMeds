@@ -25,8 +25,10 @@
       background:rgba(255,255,255,.15); color:#fff; font-size:26px; line-height:40px; cursor:pointer; }
     .x:hover, .x:focus-visible { background:rgba(255,255,255,.3); outline:2px solid #fff; }
     figure { position:relative; }
-    .pane { max-width:90vw; max-height:84vh; overflow:auto; border-radius:6px; }
-    .orig img { max-width:none; max-height:none; }
+    .pane { position:relative; overflow:hidden; border-radius:6px; touch-action:none; }
+    .pane img { transform-origin:0 0; user-select:none; -webkit-user-drag:none; }
+    .zoomed { cursor:grab; }
+    .dragging { cursor:grabbing; }
     .olabel { display:none; position:absolute; top:8px; left:8px; padding:2px 10px; border-radius:4px; background:rgba(0,0,0,.75); color:#fff; font-size:13px; }
     .busy .olabel { display:block; }
     .note { font-size:13px; color:#fc9; }
@@ -77,6 +79,47 @@
     pre.src = src;
   }
 
+  // 滾輪縮放(以游標為中心)、拖曳移動、雙擊在 1× 和 2× 之間切換。比例 1 = 剛好放進畫面,最大 8;
+  // 圖永遠蓋滿框,拖不出空白。回傳 { zoomTo(s, x, y), reset(), scale, offset }(x、y 是相對框左上的點,不給就用中心)
+  function makeZoomable(pane, img, onChange) {
+    const v = { s: 1, x: 0, y: 0 }, MAX = 8;
+    const apply = () => {
+      const w = pane.clientWidth, h = pane.clientHeight;
+      v.s = Math.min(MAX, Math.max(1, v.s));
+      v.x = Math.min(0, Math.max(w - w * v.s, v.x));
+      v.y = Math.min(0, Math.max(h - h * v.s, v.y));
+      img.style.transform = v.s === 1 ? '' : `translate(${v.x}px, ${v.y}px) scale(${v.s})`;
+      pane.classList.toggle('zoomed', v.s > 1);
+      if (onChange) onChange(v.s);
+    };
+    function zoomTo(s, px, py) {
+      if (px === undefined) { px = pane.clientWidth / 2; py = pane.clientHeight / 2; }
+      const ux = (px - v.x) / v.s, uy = (py - v.y) / v.s;      // 這一點在圖上的位置,縮放後留在原地
+      v.s = Math.min(MAX, Math.max(1, s));
+      v.x = px - ux * v.s; v.y = py - uy * v.s;
+      apply();
+    }
+    const at = (e) => { const r = pane.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    pane.addEventListener('wheel', (e) => { e.preventDefault(); zoomTo(v.s * Math.exp(-e.deltaY * 0.0015), ...at(e)); }, { passive: false });
+    let drag = null;
+    pane.addEventListener('pointerdown', (e) => {
+      if (v.s <= 1 || e.button !== 0) return;
+      drag = { x: e.clientX - v.x, y: e.clientY - v.y };
+      try { pane.setPointerCapture(e.pointerId); } catch (err) { /* 測試裡的假事件 */ }
+      pane.classList.add('dragging');
+      e.preventDefault();
+    });
+    pane.addEventListener('pointermove', (e) => { if (drag) { v.x = e.clientX - drag.x; v.y = e.clientY - drag.y; apply(); } });
+    const end = () => { drag = null; pane.classList.remove('dragging'); };
+    pane.addEventListener('pointerup', end);
+    pane.addEventListener('pointercancel', end);
+    pane.addEventListener('dblclick', (e) => zoomTo(v.s > 1 ? 1 : 2, ...at(e)));
+    img.draggable = false;
+    return { zoomTo, reset: () => zoomTo(1), get scale() { return v.s; }, get offset() { return [v.x, v.y]; } };
+  }
+
+  const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+
   // 只收 https 網址;path 有給就只收 mcp.fda.gov.tw 底下那個路徑(仿單 PDF、仿單頁)
   function safeUrl(u, path) {
     try {
@@ -126,7 +169,8 @@
   }
 
   // 外觀照放大。回傳 { close, shadow }(shadow 給測試用,頁面拿不到)
-  function showLightbox(doc, { src, title }) {
+  // fetchOriginal(url, onProgress(got, total)) → Promise<data:image 網址>:能自己下載原圖的話(側欄有權限)用它,才看得到進度
+  function showLightbox(doc, { src, title, fetchOriginal }) {
     src = safeUrl(src);
     const f = openFrame(doc, title || '外觀照');
     const fig = el(doc, 'figure');
@@ -143,9 +187,19 @@
     };
     const pane = el(doc, 'div', 'pane');
     pane.append(img);
-    fig.append(wait, pane, el(doc, 'div', 'olabel', '載入原圖中…'), cap);
+    const olabel = el(doc, 'div', 'olabel', '載入原圖中…');
+    fig.append(wait, pane, olabel, cap);
     f.add(fig);
-    // 食藥署的外觀照才有原圖(網址加 ?c=o,檔案大很多):按鈕才載,原尺寸顯示、可以捲動;再按一次縮回畫面大小
+    let onZoom = null;
+    const z = makeZoomable(pane, img, (s) => { if (onZoom) onZoom(s); });
+    f.bg.addEventListener('keydown', (e) => {          // + - 0:放大、縮小、回到剛好放進畫面
+      if (e.key === '+' || e.key === '=') z.zoomTo(z.scale * 1.25);
+      else if (e.key === '-') z.zoomTo(z.scale / 1.25);
+      else if (e.key === '0') z.reset();
+      else return;
+      e.preventDefault();
+    });
+    // 食藥署的外觀照才有原圖(網址加 ?c=o,檔案大很多):按鈕才載;載好放大到原尺寸(可拖曳),再按一次回到剛好放進畫面
     if (safeUrl(src, '/insert/shapeImg/') && !/\?c=o$/.test(src)) {
       const zoomBtn = el(doc, 'button', 'zoom');
       zoomBtn.type = 'button';
@@ -161,18 +215,34 @@
       };
       setIcon(false);
       let got = false;
+      const natural = () => z.zoomTo(img.naturalWidth / (pane.clientWidth || img.naturalWidth));   // 原圖一個像素 = 螢幕一個像素
+      const failed = () => { if (!fig.querySelector('.note')) fig.append(el(doc, 'div', 'note', '原圖讀取失敗，先看一般大小的照片。')); };
+      const loaded = () => {
+        got = true;
+        onZoom = (s) => setIcon(s > 1);
+        if (img.complete && img.naturalWidth) natural(); else img.addEventListener('load', natural, { once: true });
+      };
       zoomBtn.addEventListener('click', () => {
         if (fig.classList.contains('busy')) return;
-        if (got) { setIcon(fig.classList.toggle('orig')); return; }
-        loadOriginal(img, src + '?c=o', fig, () => {
-          if (!fig.querySelector('.note')) fig.append(el(doc, 'div', 'note', '原圖讀取失敗，先看一般大小的照片。'));
-        }, () => { got = true; setIcon(true); });
+        if (got) { if (z.scale > 1) z.reset(); else natural(); return; }
+        const url = src + '?c=o';
+        const plain = () => loadOriginal(img, url, fig, failed, loaded);      // 沒辦法看進度:讓瀏覽器直接載
+        if (!fetchOriginal) { plain(); return; }
+        fig.classList.add('busy');
+        fig.setAttribute('aria-busy', 'true');
+        const done = () => { fig.classList.remove('busy'); fig.removeAttribute('aria-busy'); olabel.textContent = '載入原圖中…'; };
+        fetchOriginal(url, (n, total) => { olabel.textContent = '載入原圖中… ' + kb(n) + (total ? ' / ' + kb(total) : ''); })
+          .then((data) => {
+            if (!/^data:image\//.test(data)) throw new Error('not an image');
+            done(); img.src = data; fig.classList.add('orig'); loaded();
+          })
+          .catch(() => { done(); plain(); });
       });
       f.add(zoomBtn);
     }
     if (src) loadPhoto(img, [src], f.bg, () => { showError(); const z = f.shadow.querySelector('.zoom'); if (z) z.remove(); }); else showError();
     f.btn.focus();
-    return { close: f.close, shadow: f.shadow };
+    return { close: f.close, shadow: f.shadow, zoom: z };
   }
 
   function link(doc, href, text) {
@@ -228,5 +298,5 @@
     return { close: f.close, shadow: f.shadow };
   }
 
-  root.SeeUrMedsLightbox = { showLightbox, showDocs, loadPhoto, loadOriginal };
+  root.SeeUrMedsLightbox = { showLightbox, showDocs, loadPhoto, loadOriginal, makeZoomable };
 })(typeof self !== 'undefined' ? self : this);

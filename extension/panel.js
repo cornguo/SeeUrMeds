@@ -182,7 +182,7 @@
   // 回傳一個函式,之後的更新(例:仿單載完)送到同一個地方
   async function openOverlay(msg) {
     const LB = self.SeeUrMedsLightbox;
-    const local = (m) => (m.type === 'seeurmeds:showDocs' ? LB.showDocs(document, m) : LB.showLightbox(document, m));
+    const local = (m) => (m.type === 'seeurmeds:showDocs' ? LB.showDocs(document, m) : LB.showLightbox(document, { ...m, fetchOriginal }));
     try {
       const id = await activeTabId();
       if (id !== null && await chrome.tabs.sendMessage(id, msg, { frameId: 0 })) {
@@ -193,6 +193,16 @@
     return local;
   }
   const zoom = (src, title) => openOverlay({ type: 'seeurmeds:showImage', src, title });
+
+  // 原圖:頁面不能直接向食藥署下載(會被擋),由側欄代載、回報進度,載完把圖交回去
+  const fetchOriginal = (url, onProgress) => self.SeeUrMeds.fetchOriginalImage(url, onProgress, { fetch });
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || msg.type !== 'seeurmeds:fetchOriginal' || !sender.tab) return;
+    const tell = (got, total) => chrome.tabs.sendMessage(sender.tab.id, { type: 'seeurmeds:originalProgress', id: msg.id, got, total },
+      { frameId: sender.frameId }).catch(() => {});
+    fetchOriginal(msg.url, tell).then((data) => sendResponse({ data }), () => sendResponse({ error: true }));
+    return true;      // 非同步回話
+  });
 
   // 按「仿單」:先開框顯示載入中,再向食藥署查(只帶許可證字號),查到就在框裡顯示 PDF
   let docsToken = 0;

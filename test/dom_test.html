@@ -256,6 +256,89 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
     ok(q.img.src === PNG1 && !q.box.classList.contains('orig') && failed === 1 && loaded === 0, '原圖讀不到:原本的照片不動,只提示失敗');
   }
 
+  // ───── 滾輪縮放、拖曳 ─────
+  {
+    const box = document.createElement('div'), im = document.createElement('img');
+    box.style.cssText = 'position:absolute;left:0;top:0;width:200px;height:100px;overflow:hidden';
+    im.style.cssText = 'display:block;width:200px;height:100px';
+    im.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    box.append(im); document.body.append(box);
+    let last = null;
+    const zz = LB.makeZoomable(box, im, (sc) => { last = sc; });
+    const r = box.getBoundingClientRect();
+    const wheel = (dy, x, y) => box.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, clientX: r.left + x, clientY: r.top + y, bubbles: true, cancelable: true }));
+    wheel(-400, 50, 50);
+    const [ox, oy] = zz.offset;
+    ok(zz.scale > 1.5 && last === zz.scale && Math.abs((50 - ox) / zz.scale - 50) < 0.01 && Math.abs((50 - oy) / zz.scale - 50) < 0.01,
+      `滾輪往上:放大,游標下那一點不動(比例 ${zz.scale.toFixed(2)})`);
+    ok(/scale/.test(im.style.transform) && box.classList.contains('zoomed'), '放大後:圖有 transform、框可以拖');
+    zz.zoomTo(2, 100, 50);
+    const before = zz.offset[0];
+    const ptr = (type, x, y) => box.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX: r.left + x, clientY: r.top + y, bubbles: true, cancelable: true }));
+    ptr('pointerdown', 100, 50); ptr('pointermove', 130, 50); ptr('pointerup', 130, 50);
+    ok(zz.offset[0] === before + 30 && !box.classList.contains('dragging'), `拖曳:圖跟著移動(${before} → ${zz.offset[0]})`);
+    ptr('pointerdown', 100, 50); ptr('pointermove', 900, 900); ptr('pointerup', 900, 900);
+    ok(zz.offset[0] === 0 && zz.offset[1] === 0, '拖太遠:停在邊上,不會拖出空白');
+    wheel(5000, 50, 50);
+    ok(zz.scale === 1 && zz.offset[0] === 0 && im.style.transform === '', '滾輪往下縮到底:回到剛好放進框,不會比框小');
+    zz.zoomTo(100);
+    ok(zz.scale === 8, '最多放大 8 倍');
+    box.dispatchEvent(new MouseEvent('dblclick', { clientX: r.left + 10, clientY: r.top + 10, bubbles: true }));
+    ok(zz.scale === 1, '雙擊:放大時回到 1×');
+    box.dispatchEvent(new MouseEvent('dblclick', { clientX: r.left + 10, clientY: r.top + 10, bubbles: true }));
+    ok(zz.scale === 2, '雙擊:1× 時放大到 2×');
+    ptr('pointerdown', 50, 50);
+    zz.reset(); box.remove();
+  }
+  // 燈箱裡的鍵盤 + - 0
+  {
+    const kDoc = frameDoc('<p>頁面</p>');
+    const k = LB.showLightbox(kDoc, { src: 'https://example.com/a.png', title: 'K' });
+    const key = (kk) => k.shadow.querySelector('.x').dispatchEvent(new KeyboardEvent('keydown', { key: kk, bubbles: true, cancelable: true }));
+    key('+'); const s1 = k.zoom.scale; key('+'); const s2 = k.zoom.scale; key('-'); const s3 = k.zoom.scale; key('0');
+    ok(s1 > 1 && s2 > s1 && s3 < s2 && k.zoom.scale === 1, `燈箱鍵盤:+ 放大、- 縮小、0 回到原大小(${[s1, s2, s3].map((x) => x.toFixed(2)).join(' → ')})`);
+    k.close();
+  }
+  // 原圖邊下載邊顯示大小
+  {
+    const chunk = (n) => new Uint8Array(n).fill(65);
+    const fakeImg = (chunks, { type = 'image/png', ok: good = true, length = true } = {}) => async () => ({
+      ok: good, status: good ? 200 : 500,
+      headers: { get: (h) => (h === 'content-type' ? type : h === 'content-length' && length ? String(chunks.reduce((a, c) => a + c.length, 0)) : null) },
+      body: new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(x); c.close(); } }),
+    });
+    const URL_OK = 'https://mcp.fda.gov.tw/insert/shapeImg/7d771874-4de3-430f-9d6b-52d1883fccf9?c=o';
+    let t = 0; const seen = [];
+    const data = await SeeUrMeds.fetchOriginalImage(URL_OK, (g, tot) => seen.push([g, tot]), { fetch: fakeImg([chunk(300000), chunk(300000), chunk(292727)]), now: () => (t += 150) });
+    ok(data.startsWith('data:image/png;base64,QUFB') && seen.length >= 3 && seen[0][0] === 300000 && seen[0][1] === 892727 && seen[seen.length - 1][0] === 892727,
+      `原圖下載:一路回報已下載 / 總大小(${seen.map((x) => Math.round(x[0] / 1024)).join(', ')} KB / ${Math.round(892727 / 1024)} KB),載完給 data: 網址`);
+    const rejects = async (url, opts) => { try { await SeeUrMeds.fetchOriginalImage(url, () => {}, opts); return false; } catch (e) { return true; } };
+    ok(await rejects('https://evil.example/insert/shapeImg/x?c=o', { fetch: fakeImg([chunk(10)]) }) && await rejects('https://mcp.fda.gov.tw/insert/shapeImg/x', { fetch: fakeImg([chunk(10)]) })
+      && await rejects('http://mcp.fda.gov.tw/insert/shapeImg/x?c=o', { fetch: fakeImg([chunk(10)]) }), '原圖下載:只收 https 食藥署外觀照原圖網址');
+    ok(await rejects(URL_OK, { fetch: fakeImg([chunk(10)], { type: 'text/html' }) }) && await rejects(URL_OK, { fetch: fakeImg([], {}) }) && await rejects(URL_OK, { fetch: fakeImg([chunk(10)], { ok: false }) }),
+      '原圖下載:不是圖片、空的、HTTP 錯誤都算失敗');
+    // 燈箱:按「放大原圖」→ 標籤顯示 已下載 / 總大小
+    const pDoc = frameDoc('<p>頁面</p>');
+    let asked = null, report = null;
+    const p = LB.showLightbox(pDoc, { src: 'https://mcp.fda.gov.tw/insert/shapeImg/abc', title: 'P',
+      fetchOriginal: (u, onP) => { asked = u; report = onP; return new Promise(() => {}); } });
+    p.shadow.querySelector('.zoom').click();
+    report(300 * 1024, 900 * 1024);
+    const lab = p.shadow.querySelector('.olabel');
+    ok(asked === 'https://mcp.fda.gov.tw/insert/shapeImg/abc?c=o' && lab.textContent === '載入原圖中… 300 KB / 900 KB'
+      && p.shadow.querySelector('figure').classList.contains('busy'), `放大原圖:顯示下載進度(${lab.textContent})`);
+    report(1.5 * 1048576, 0);
+    ok(lab.textContent === '載入原圖中… 1.5 MB', '不知道總大小:只顯示已下載');
+    p.close();
+    // 側欄代載失敗:改讓瀏覽器直接載(還是在載入中)
+    const q = LB.showLightbox(pDoc, { src: 'https://mcp.fda.gov.tw/insert/shapeImg/abc', title: 'Q', fetchOriginal: () => Promise.reject(new Error('x')) });
+    q.shadow.querySelector('.zoom').click();
+    await wait(0);
+    const qf = q.shadow.querySelector('figure');
+    ok((qf.classList.contains('busy') || qf.querySelector('.note')) && q.shadow.querySelector('.olabel').textContent === '載入原圖中…', '側欄代載失敗:改用一般方式載,不顯示大小');
+    q.close();
+  }
+
   // ───── 仿單 ─────
   const insHtml = await (await fetch('fixture_mcp_insert.html')).text();
   const parse = (html) => new DOMParser().parseFromString(html, 'text/html');

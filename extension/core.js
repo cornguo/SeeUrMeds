@@ -288,6 +288,31 @@
     return files;
   }
 
+  // 外觀照原圖(…/shapeImg/<編號>?c=o):邊下載邊回報進度(onProgress(已下載, 總大小)),載完回傳 data:image 網址。
+  // 只收食藥署外觀照的原圖網址;給側欄用(它有 mcp.fda.gov.tw 權限),再交給頁面上的燈箱
+  const ORIGINAL_RE = /^https:\/\/mcp\.fda\.gov\.tw\/insert\/shapeImg\/[\w-]+\?c=o$/;
+  async function fetchOriginalImage(url, onProgress, { fetch: get, now = () => Date.now() }) {
+    if (!ORIGINAL_RE.test(url)) throw new Error('不是食藥署外觀照原圖網址');
+    const r = await get(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim();
+    if (!/^image\//.test(type)) throw new Error('不是圖片');
+    const total = +r.headers.get('content-length') || 0, reader = r.body.getReader(), parts = [];
+    let got = 0, last = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      got += value.length;
+      if (now() - last >= 100) { last = now(); onProgress(got, total); }      // 最多每 0.1 秒報一次
+    }
+    if (!got) throw new Error('空的');
+    onProgress(got, total || got);
+    let bin = '';
+    for (const p of parts) for (let i = 0; i < p.length; i += 0x8000) bin += String.fromCharCode.apply(null, p.subarray(i, i + 0x8000));
+    return 'data:' + type + ';base64,' + btoa(bin);
+  }
+
   // 用許可證字號找(食藥署許可證頁有字號,比藥名準)
   function lookupLicense(data, license) {
     if (!data._byLic) Object.defineProperty(data, '_byLic', { value: new Map(data.lic.map((r, i) => [r[0], i])) });
@@ -526,7 +551,7 @@
     return out.filter((c) => c.items.length);
   }
 
-  const api = { icdCode, normName, readMeds, readMhbMeds, readFdaLicense, readPageMeds, groupMeds, lookup, lookupLicense, parseInsertPage, getInserts, insertUrl, findMedTable,
+  const api = { icdCode, normName, readMeds, readMhbMeds, readFdaLicense, readPageMeds, groupMeds, lookup, lookupLicense, parseInsertPage, getInserts, insertUrl, fetchOriginalImage, findMedTable,
     readLabs, findLabTable, normLabName, labCtx, matchLab, parseResult, parseRef, labFlag, dateNum, groupLabs, longTermMeds };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SeeUrMeds = api;
