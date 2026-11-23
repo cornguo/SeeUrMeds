@@ -226,6 +226,36 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   for (const f of window.__listeners) f({ type: 'seeurmeds:showImage', src: 'https://127.0.0.1:1/z.png', title: 'Z' }, {}, (r) => { answered = r; });
   ok(answered === 'none' && live.querySelectorAll('seeurmeds-lightbox').length === 0, '內容腳本在 iframe 裡:不開燈箱、不回話'); 
 
+  // ───── 外觀照「放大原圖」(?c=o) ─────
+  {
+    const zDoc = frameDoc('<p>頁面</p>');
+    let z = LB.showLightbox(zDoc, { src: 'https://mcp.fda.gov.tw/insert/shapeImg/00000000-0000-0000-0000-000000000000', title: 'A' });
+    const zb = z.shadow.querySelector('.zoom');
+    ok(zb && zb.getAttribute('aria-label') === '放大原圖' && zb.tagName === 'BUTTON' && zb.type === 'button', '食藥署外觀照:有「放大原圖」按鈕(可以 Tab、Enter/Space 按)');
+    zb.click();
+    const zfig = z.shadow.querySelector('figure');
+    ok(zfig.classList.contains('busy') && zfig.getAttribute('aria-busy') === 'true' && z.shadow.querySelector('.pane img'), '按「放大原圖」:照片留著,顯示「載入原圖中…」(aria-busy)');
+    z.close();
+    z = LB.showLightbox(zDoc, { src: 'https://example.com/pill.png', title: 'B' });
+    ok(!z.shadow.querySelector('.zoom'), '不是食藥署外觀照:沒有放大原圖按鈕');
+    z.close();
+    z = LB.showLightbox(zDoc, { src: 'https://mcp.fda.gov.tw/insert/shapeImg/x?c=o', title: 'C' });
+    ok(!z.shadow.querySelector('.zoom'), '已經是原圖網址:不再放按鈕');
+    z.close();
+    // loadOriginal:載好才換上去;載不到照片不動
+    const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const ORIG = new URL('../extension/icons/128.png', location.href).href;
+    const mk = () => { const box = document.createElement('figure'), img = document.createElement('img'); img.src = PNG1; box.append(img); document.body.append(box); return { box, img }; };
+    let q = mk(), failed = 0, loaded = 0;
+    LB.loadOriginal(q.img, ORIG, q.box, () => failed++, () => loaded++);
+    await new Promise((r) => { const t = setInterval(() => { if (!q.box.classList.contains('busy')) { clearInterval(t); r(); } }, 20); });
+    ok(q.img.src === ORIG && q.box.classList.contains('orig') && loaded === 1 && failed === 0 && !q.box.hasAttribute('aria-busy'), '原圖載好:換上原圖、原尺寸顯示');
+    q = mk(); failed = 0; loaded = 0;
+    LB.loadOriginal(q.img, 'https://127.0.0.1:1/orig.png', q.box, () => failed++, () => loaded++);
+    await new Promise((r) => { const t = setInterval(() => { if (!q.box.classList.contains('busy')) { clearInterval(t); r(); } }, 20); });
+    ok(q.img.src === PNG1 && !q.box.classList.contains('orig') && failed === 1 && loaded === 0, '原圖讀不到:原本的照片不動,只提示失敗');
+  }
+
   // ───── 仿單 ─────
   const insHtml = await (await fetch('fixture_mcp_insert.html')).text();
   const parse = (html) => new DOMParser().parseFromString(html, 'text/html');

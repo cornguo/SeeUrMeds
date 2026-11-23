@@ -24,6 +24,15 @@
     .x { position:fixed; top:12px; right:16px; width:40px; height:40px; border:0; border-radius:50%;
       background:rgba(255,255,255,.15); color:#fff; font-size:26px; line-height:40px; cursor:pointer; }
     .x:hover, .x:focus-visible { background:rgba(255,255,255,.3); outline:2px solid #fff; }
+    figure { position:relative; }
+    .pane { max-width:90vw; max-height:84vh; overflow:auto; border-radius:6px; }
+    .orig img { max-width:none; max-height:none; }
+    .olabel { display:none; position:absolute; top:8px; left:8px; padding:2px 10px; border-radius:4px; background:rgba(0,0,0,.75); color:#fff; font-size:13px; }
+    .busy .olabel { display:block; }
+    .note { font-size:13px; color:#fc9; }
+    .zoom { position:fixed; top:12px; right:64px; width:40px; height:40px; border:0; border-radius:50%;
+      background:rgba(255,255,255,.15); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
+    .zoom:hover, .zoom:focus-visible { background:rgba(255,255,255,.3); outline:2px solid #fff; }
     .docs { width:90vw; height:88vh; display:flex; flex-direction:column; gap:8px; }
     .dhead { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; padding-right:52px; }
     .tabs { display:flex; flex-wrap:wrap; gap:6px; }
@@ -54,6 +63,18 @@
     box.setAttribute('aria-busy', 'true');
     img.src = srcs[0];
     if (img.complete && img.naturalWidth) settle(true);
+  }
+
+  // 原圖(?c=o):先在背景載,載好才換上去,原本的照片一直留著;載不到就呼叫 onFail,照片不動
+  function loadOriginal(img, src, box, onFail, onLoad) {
+    box.classList.add('busy');
+    box.setAttribute('aria-busy', 'true');
+    const pre = new (img.ownerDocument.defaultView.Image)();
+    pre.referrerPolicy = 'no-referrer';
+    const done = () => { box.classList.remove('busy'); box.removeAttribute('aria-busy'); };
+    pre.addEventListener('load', () => { img.src = src; done(); box.classList.add('orig'); if (onLoad) onLoad(); });
+    pre.addEventListener('error', () => { done(); onFail(); });
+    pre.src = src;
   }
 
   // 只收 https 網址;path 有給就只收 mcp.fda.gov.tw 底下那個路徑(仿單 PDF、仿單頁)
@@ -120,9 +141,36 @@
       if (src) box.append(' ', link(doc, src, '在新視窗開啟'));
       img.replaceWith(box);
     };
-    fig.append(wait, img, cap);
+    const pane = el(doc, 'div', 'pane');
+    pane.append(img);
+    fig.append(wait, pane, el(doc, 'div', 'olabel', '載入原圖中…'), cap);
     f.add(fig);
-    if (src) loadPhoto(img, [src], f.bg, showError); else showError();
+    // 食藥署的外觀照才有原圖(網址加 ?c=o,檔案大很多):按鈕才載,原尺寸顯示、可以捲動;再按一次縮回畫面大小
+    if (safeUrl(src, '/insert/shapeImg/') && !/\?c=o$/.test(src)) {
+      const zoomBtn = el(doc, 'button', 'zoom');
+      zoomBtn.type = 'button';
+      const ICON = { in: 'M11 4a7 7 0 1 0 4.2 12.6l4.6 4.6 1.4-1.4-4.6-4.6A7 7 0 0 0 11 4zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm-1 2v2H8v2h2v2h2v-2h2v-2h-2V8z',
+        out: 'M11 4a7 7 0 1 0 4.2 12.6l4.6 4.6 1.4-1.4-4.6-4.6A7 7 0 0 0 11 4zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm-3 4v2h6v-2z' };
+      const setIcon = (big) => {
+        const label = big ? '縮回畫面大小' : '放大原圖';
+        zoomBtn.setAttribute('aria-label', label); zoomBtn.title = label;
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '22'); svg.setAttribute('height', '22'); svg.setAttribute('aria-hidden', 'true');
+        path.setAttribute('d', big ? ICON.out : ICON.in); path.setAttribute('fill', 'currentColor');
+        svg.append(path); zoomBtn.replaceChildren(svg);
+      };
+      setIcon(false);
+      let got = false;
+      zoomBtn.addEventListener('click', () => {
+        if (fig.classList.contains('busy')) return;
+        if (got) { setIcon(fig.classList.toggle('orig')); return; }
+        loadOriginal(img, src + '?c=o', fig, () => {
+          if (!fig.querySelector('.note')) fig.append(el(doc, 'div', 'note', '原圖讀取失敗，先看一般大小的照片。'));
+        }, () => { got = true; setIcon(true); });
+      });
+      f.add(zoomBtn);
+    }
+    if (src) loadPhoto(img, [src], f.bg, () => { showError(); const z = f.shadow.querySelector('.zoom'); if (z) z.remove(); }); else showError();
     f.btn.focus();
     return { close: f.close, shadow: f.shadow };
   }
@@ -180,5 +228,5 @@
     return { close: f.close, shadow: f.shadow };
   }
 
-  root.SeeUrMedsLightbox = { showLightbox, showDocs, loadPhoto };
+  root.SeeUrMedsLightbox = { showLightbox, showDocs, loadPhoto, loadOriginal };
 })(typeof self !== 'undefined' ? self : this);
