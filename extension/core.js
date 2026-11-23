@@ -272,6 +272,12 @@
     return [];
   }
 
+  // 食藥署的頁面有 onclick 等行內事件和 <script>;側欄用 DOMParser 解析時 Chrome 會擋下並在主控台報 CSP 違規。
+  // 解析前先拿掉(只需要表格和連結)
+  const stripScripts = (html) => html
+    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+
   // 只在使用者按「仿單」時才連線,只帶許可證字號。結果存在 storage(有檔案 7 天、查無 1 天);連線失敗不存,下次再試
   const INSERT_DAYS = { found: 7, none: 1 };
   const insertUrl = (license) => MCP + '/im_detail_1/' + encodeURIComponent(license);
@@ -283,7 +289,7 @@
     } catch (e) { /* 沒有快取 */ }
     const r = await get(insertUrl(license), { credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const files = parseInsertPage(parse(await r.text()));
+    const files = parseInsertPage(parse(stripScripts(await r.text())));
     try { storage.setItem(key, JSON.stringify({ t: now, files })); } catch (e) { /* 存不了就算了 */ }
     return files;
   }
@@ -551,7 +557,7 @@
     return out.filter((c) => c.items.length);
   }
 
-  const api = { icdCode, normName, readMeds, readMhbMeds, readFdaLicense, readPageMeds, groupMeds, lookup, lookupLicense, parseInsertPage, getInserts, insertUrl, fetchOriginalImage, findMedTable,
+  const api = { icdCode, normName, readMeds, readMhbMeds, readFdaLicense, readPageMeds, groupMeds, lookup, lookupLicense, parseInsertPage, getInserts, insertUrl, fetchOriginalImage, stripScripts, findMedTable,
     readLabs, findLabTable, normLabName, labCtx, matchLab, parseResult, parseRef, labFlag, dateNum, groupLabs, longTermMeds };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SeeUrMeds = api;

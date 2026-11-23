@@ -382,6 +382,15 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
     `仿單頁:只取「序號|結果」表的 3 個現行檔,照順序(${ins.map((x) => x.name.slice(0, 12)).join(' / ')})`);
   ok(ins.every((x) => /^https:\/\/mcp\.fda\.gov\.tw\/insert\/pdfcasefile\/i_/.test(x.url)), '仿單網址:相對網址、http:// 都轉成 https://mcp.fda.gov.tw');
   ok(SeeUrMeds.parseInsertPage(parse(insHtml.replace(/<a [^>]*pdfcasefile[^>]*>[^<]*<\/a>/g, ''))).length === 0, '仿單頁沒有檔案:回空陣列');
+  {
+    const dirty = '<script>alert(1)<\/script><button onclick="x()" class=b>b</button><form onsubmit=\'return f()\'></form><img src=x onerror=y()>'
+      + '<a onmouseover="z()" href="/insert/pdfcasefile/i_1">檔</a>' + insHtml;
+    const clean = SeeUrMeds.stripScripts(dirty), cd = parse(clean);
+    ok(!/<script/i.test(clean) && !Array.from(cd.querySelectorAll('*')).some((n) => Array.from(n.attributes).some((a) => /^on/i.test(a.name)))
+      && cd.querySelector('button.b') && cd.querySelector('img[src=x]'),
+      '解析前拿掉 <script> 和 onclick 等行內事件(Chrome 才不會報 CSP 違規),其他屬性留著');
+    ok(JSON.stringify(SeeUrMeds.parseInsertPage(parse(SeeUrMeds.stripScripts(insHtml)))) === JSON.stringify(ins), '拿掉之後,仿單檔案照樣讀得到');
+  }
   const insPdf = SeeUrMeds.parseInsertPage(parse(await (await fetch('fixture_mcp_insert_pdf.html')).text()));
   ok(insPdf.length === 1 && insPdf[0].name.startsWith('舒脈康膜衣錠-中文仿單') && /^https:\/\/mcp\.fda\.gov\.tw\/insert\/pdfcasefile\/i_2a98b94b/.test(insPdf[0].url),
     `轉到 im_detail_pdf 的頁:仿單在「項次|檔案名稱|上傳日期」表也讀得到(${insPdf.map((x) => x.name.slice(0, 14)).join(',')})`);
