@@ -135,6 +135,38 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   const colon = SeeUrMeds.readPageMeds(frameDoc(noInput.replace(/>醫囑名稱</g, '>醫囑名稱：<')));
   ok(colon && colon.length === 3, '標籤後面有冒號(醫囑名稱：)照樣認得');
 
+  // ───── 外觀照載入中(卡片和燈箱共用 loadPhoto) ─────
+  {
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const BAD = 'https://127.0.0.1:1/none.png';
+    const make = () => { const box = document.createElement('div'), img = document.createElement('img'); box.append(img); document.body.append(box); return { box, img }; };
+    const settled = (box) => new Promise((r) => { const t = setInterval(() => { if (!box.classList.contains('loading')) { clearInterval(t); r(); } }, 20); setTimeout(() => { clearInterval(t); r(); }, 4000); });
+    // 一次就載到
+    let fails = 0, p = make();
+    window.SeeUrMedsLightbox.loadPhoto(p.img, [PNG], p.box, () => fails++);
+    ok(p.box.classList.contains('loading') && p.box.getAttribute('aria-busy') === 'true', '載入中:box 有 loading、aria-busy');
+    await settled(p.box);
+    ok(p.box.classList.contains('ready') && !p.box.hasAttribute('aria-busy') && fails === 0, '載好:換成 ready,載入中收掉');
+    // 第一個網址失敗、第二個成功(_img_1 重試):中間不能閃失敗畫面
+    fails = 0; p = make();
+    let stillLoadingAfterFirstError = null;
+    p.img.addEventListener('error', () => { if (stillLoadingAfterFirstError === null) stillLoadingAfterFirstError = p.box.classList.contains('loading') && fails === 0; });
+    window.SeeUrMedsLightbox.loadPhoto(p.img, [BAD, PNG], p.box, () => fails++);
+    await settled(p.box);
+    ok(stillLoadingAfterFirstError === true && p.box.classList.contains('ready') && fails === 0, '第一個網址失敗:還在載入中,重試成功後顯示照片,沒有失敗畫面');
+    // 兩個都失敗:才算失敗,只呼叫一次
+    fails = 0; p = make();
+    window.SeeUrMedsLightbox.loadPhoto(p.img, [BAD, BAD + '?2'], p.box, () => fails++);
+    await settled(p.box);
+    ok(fails === 1 && !p.box.classList.contains('loading') && !p.box.classList.contains('ready'), '兩個網址都失敗:才顯示失敗,只一次');
+    // 瀏覽器快取裡已經有:不顯示載入中
+    const ICON = new URL('../extension/icons/48.png', location.href).href;
+    await new Promise((r) => { const i = new Image(); i.onload = i.onerror = r; i.src = ICON; });
+    p = make();
+    window.SeeUrMedsLightbox.loadPhoto(p.img, [ICON], p.box, () => {});
+    ok(!p.box.classList.contains('loading') && p.box.classList.contains('ready'), '快取裡已經有的照片:直接顯示,不出現載入中');
+  }
+
   // ───── 點外觀照放大的燈箱 ─────
   const LB = SeeUrMeds && window.SeeUrMedsLightbox;
   const IMG_OK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -163,7 +195,10 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   LB.showLightbox(lbDoc, { src: 'https://127.0.0.1:1/x.png', title: 'A' });
   lb = LB.showLightbox(lbDoc, { src: 'https://127.0.0.1:1/y.png', title: 'B' });
   ok(hosts() === 1 && lb.shadow.querySelector('figcaption').textContent === 'B', '再開一個:取代舊的,畫面上只有一個');
+  const lbBg = lb.shadow.querySelector('.bg'), lbWait = lb.shadow.querySelector('.wait');
+  ok(lbBg.getAttribute('aria-busy') === 'true' && lbDoc.defaultView.getComputedStyle(lbWait).display === 'flex', '燈箱:載入中顯示「載入中…」,aria-busy');
   await wait(1500);
+  ok(!lbBg.hasAttribute('aria-busy') && lbDoc.defaultView.getComputedStyle(lbWait).display === 'none', '燈箱:讀不到之後「載入中…」收掉');
   const err = lb.shadow.querySelector('.err a');
   ok(err && err.href === 'https://127.0.0.1:1/y.png' && err.target === '_blank', '照片讀不到:顯示「在新視窗開啟」連結');
   lb.shadow.querySelector('.x').click();

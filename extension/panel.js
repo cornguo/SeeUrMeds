@@ -28,11 +28,9 @@
       // 食藥署有的照片網址要多 _img_1;對照表 2026-11-16 版把它去掉了,讀不到就補上再試一次
       const srcs = [IMG + info.img];
       if (!/_img_\d+$/.test(info.img)) srcs.push(IMG + info.img + '_img_1');
-      let k = 0;
-      img.src = srcs[0];
       img.addEventListener('click', () => zoom(img.src + '?c=o', [m.drug, info.name_zh].filter(Boolean).join('　')));
-      img.addEventListener('error', () => { if (++k < srcs.length) img.src = srcs[k]; else pic.textContent = '外觀照讀取失敗'; });
       pic.append(img);
+      self.SeeUrMedsLightbox.loadPhoto(img, srcs, pic, () => { pic.textContent = '外觀照讀取失敗'; });   // 兩個網址都失敗才算
     } else {
       pic.textContent = info ? '食藥署沒有這顆藥的外觀照' : '無外觀資料';
     }
