@@ -124,6 +124,17 @@ const ok = (cond, msg) => { if (!cond) fail++; log.push((cond ? 'ok   ' : 'FAIL 
   await wait(1200);
   ok(window.__sent.length === en0, '切 EN:內容沒變,不必重讀(讀法和中文版一樣)');
 
+  // 健康存摺「其他檢驗資料」頁:標籤有「檢驗檢查醫囑名稱」,不能當成用藥頁;那三張表也不是用藥或檢驗表
+  const other = frameDoc(await (await fetch('fixture_myhealthbank_otherlab.html')).text());
+  ok(SeeUrMeds.readPageMeds(other) === null, '其他檢驗資料頁:不算用藥頁(標籤要完全相同)');
+  ok(SeeUrMeds.readLabs(other) === null, '其他檢驗資料頁:也不算檢驗表');
+  // 有「醫囑名稱」標籤但同組沒有藥品欄位:不算
+  ok(SeeUrMeds.readPageMeds(frameDoc('<ul><li><span class="title">醫囑名稱</span><span class="ctn">X</span></li><li><span class="title">醫事機構</span><span class="ctn">Y</span></li></ul>')) === null,
+    '只有醫囑名稱、沒有給藥日數或藥理分類:不算用藥頁');
+  // 標籤後面有冒號照樣認得
+  const colon = SeeUrMeds.readPageMeds(frameDoc(noInput.replace(/>醫囑名稱</g, '>醫囑名稱：<')));
+  ok(colon && colon.length === 3, '標籤後面有冒號(醫囑名稱：)照樣認得');
+
   // ───── 點外觀照放大的燈箱 ─────
   const LB = SeeUrMeds && window.SeeUrMedsLightbox;
   const IMG_OK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

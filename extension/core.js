@@ -113,7 +113,8 @@
 
   // ───────── 健康存摺「用藥紀錄詳細資料」 ─────────
   // 這頁沒有 <table>:每個欄位是 <li><span class="title">標籤</span>(中間夾隱藏 input)<span class="ctn">值</span></li>。
-  // 標籤一樣去空白後用「包含」比對。只在找不到用藥表格時才用,健保雲端的表格比對不受影響
+  // 標籤去空白後要「完全相同」才算(健保雲端表頭用「包含」;這裡不行:其他檢驗資料頁有「檢驗檢查醫囑名稱」)。
+  // 只在找不到用藥表格時才用,健保雲端的表格比對不受影響
   // 這頁有中英切換(EN,直接換掉畫面上的字):.multiLang 的元素後面跟著 <input type=hidden value="中文||English">。
   // 標籤與值都取隱藏 input 的中文那半,切到英文版讀到的跟中文版一樣;沒有 input 才看畫面上的字
   function bilingual(el) {
@@ -137,7 +138,7 @@
   function liLabel(li) {
     const t = li.querySelector('.title');
     if (!t) return '';
-    const s = squash(zhText(t));
+    const s = squash(zhText(t)).replace(/[:：]$/, '');
     return EN_LABELS[s.toLowerCase().replace(/[^a-z]/g, '')] || s;
   }
   function liValue(li) {
@@ -146,7 +147,7 @@
     const t = li.querySelector('.title');
     return clean(li.textContent.replace(t ? t.textContent : '', ''));
   }
-  const labeled = (root, label) => Array.from(root.querySelectorAll('li')).filter((li) => liLabel(li).includes(label));
+  const labeled = (root, label) => Array.from(root.querySelectorAll('li')).filter((li) => liLabel(li) === label);
   const field = (root, label) => { const li = labeled(root, label)[0]; return li ? liValue(li) : ''; };
   // 從 el 往上找,第一個含有 label 欄位的祖先
   function upTo(el, label) {
@@ -176,6 +177,8 @@
       if (!drug) continue;
       // 一筆藥品醫囑一個 .blue_group;沒有這個 class 就往上找到含「給藥日數」的那層
       const group = li.closest('.blue_group') || upTo(li, '給藥日數') || li.parentElement;
+      // 同一組裡要有藥品才有的欄位,才算用藥紀錄
+      if (!labeled(group, '給藥日數').length && !labeled(group, '藥品藥理分類').length) continue;
       const record = upTo(group, '醫事機構') || doc;
       const cal = record.querySelector('.calendar');
       const date = /\d{2,4}\/\d{1,2}\/\d{1,2}/.exec(cal ? cal.textContent : '');   // 「115/11/10　藥局」→ 115/11/10
@@ -194,7 +197,7 @@
         alt: zh && zh !== drug ? zh : '',               // 健康存摺中文版顯示的藥名(和英文藥名不同時)
       });
     }
-    return meds;
+    return meds.length ? meds : null;     // 沒有一筆像藥品的就當作不是用藥頁
   }
 
   // 內容腳本用:先找健保雲端的用藥表格,找不到再看是不是健康存摺的用藥明細
