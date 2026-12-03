@@ -557,8 +557,31 @@
     return out.filter((c) => c.items.length);
   }
 
+  // 長期用藥 → 可貼進 AI 對話的提示詞(查「再加一個藥」的交互作用)。只放藥名、成分、用法;不放院所、日期、診斷
+  // items:[{drug, zh, ingredient, usage}];add:想加的藥(使用者在輸入框打的字)
+  function interactionPrompt(items, add) {
+    const lines = items.map((x, i) => `${i + 1}. ${x.drug}${x.zh ? '（' + x.zh + '）' : ''}`
+      + (x.ingredient ? '｜成分：' + x.ingredient : '') + (x.usage ? '｜用法：' + x.usage : ''));
+    return [
+      '我是醫師。以下是一位病人目前的長期用藥（近半年內、每次開立 28 天以上），共 ' + items.length + ' 種：',
+      '',
+      ...lines,
+      '',
+      '我想再加上這個藥：' + String(add || '').replace(/\s+/g, ' ').trim(),
+      '',
+      '請幫我檢查：',
+      '1. 新加的藥和上面每一個藥之間的交互作用。逐項列出：嚴重程度（禁忌／嚴重／中度／輕度）、機轉、臨床上會看到什麼、建議怎麼處理（避免併用、調整劑量、監測項目）。',
+      '2. 複方藥請拆成各成分來看。',
+      '3. 沒有已知交互作用的組合，請明講「未查到」，不要省略。',
+      '4. 順帶指出上面長期用藥彼此之間嚴重程度屬於「禁忌」或「嚴重」的交互作用，以及重複用藥（同成分或同類藥）。',
+      '5. 不確定或資料不足的地方請直接說不確定，不要猜；請註明依據（仿單、交互作用資料庫或文獻）。',
+      '',
+      '請用繁體中文回答，藥名寫英文學名並附台灣商品名，先用一張表列出重點，再分項說明。',
+    ].join('\n');
+  }
+
   const api = { icdCode, normName, readMeds, readMhbMeds, readFdaLicense, readPageMeds, groupMeds, lookup, lookupLicense, parseInsertPage, getInserts, insertUrl, fetchOriginalImage, stripScripts, findMedTable,
-    readLabs, findLabTable, normLabName, labCtx, matchLab, parseResult, parseRef, labFlag, dateNum, groupLabs, longTermMeds };
+    readLabs, findLabTable, normLabName, labCtx, matchLab, parseResult, parseRef, labFlag, dateNum, groupLabs, longTermMeds, interactionPrompt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SeeUrMeds = api;
 })(typeof self !== 'undefined' ? self : this);

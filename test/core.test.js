@@ -101,3 +101,14 @@ assert.strictEqual(c.parseResult('１２.３ g/dL', 'g/dL').num, 12.3, '全形�
   assert.strictEqual(c.longTermMeds([mk('A', '115/05/16', 28)], new Date(2026, 10, 16)).length, 1, '剛好半年算在內');
   assert.strictEqual(c.longTermMeds([mk('A', '115/05/15', 28)], new Date(2026, 10, 16)).length, 0, '超過半年不算');
 }
+// ── 查交互作用提示詞 ──
+{
+  const p = c.interactionPrompt([
+    { drug: 'NORVASC TABLETS 5MG', zh: '脈優錠５毫克', ingredient: 'Amlodipine', usage: 'QD' },
+    { drug: '加味逍遙散濃縮顆粒', zh: '', ingredient: '', usage: 'TID' },
+  ], ' Warfarin  5mg ');
+  assert.ok(p.includes('1. NORVASC TABLETS 5MG（脈優錠５毫克）｜成分：Amlodipine｜用法：QD'));
+  assert.ok(p.includes('2. 加味逍遙散濃縮顆粒｜用法：TID'), '沒有成分、中文名的也照列');
+  assert.ok(p.includes('我想再加上這個藥：Warfarin 5mg\n') && p.includes('共 2 種'));
+  console.log('prompt ok');
+}

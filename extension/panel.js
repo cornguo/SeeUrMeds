@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const { groupMeds, lookup, lookupLicense, groupLabs, longTermMeds } = self.SeeUrMeds;
+  const { groupMeds, lookup, lookupLicense, groupLabs, longTermMeds, interactionPrompt } = self.SeeUrMeds;
   // 有許可證字號(食藥署許可證頁)就用字號找,否則用藥名
   const findDrug = (data, m) => (m.license && lookupLicense(data, m.license)) || lookup(data, m.drug);
   const IMG = 'https://mcp.fda.gov.tw/insert/shapeImg/';
@@ -217,6 +217,35 @@
     send({ type: 'seeurmeds:showDocs', token, title, page, update: true, ...res });
   }
 
+  // 輸入想加的藥 → 和長期用藥一起做成提示詞放進剪貼簿,由使用者自己貼到慣用的 AI 對話裡(這裡不連任何 AI 服務)
+  function promptButton(items) {
+    const wrap = el('div', 'prompt'), LABEL = '📋 取得交互作用查詢提示詞';
+    const input = el('input');
+    input.type = 'text';
+    input.placeholder = '想加的藥（學名或商品名）';
+    input.setAttribute('aria-label', '想加的藥');
+    const btn = el('button', '', LABEL);
+    btn.type = 'button';
+    const note = el('div', 'sub', '複製後貼到您慣用的 AI 對話。只含藥名、成分、用法。');
+    const go = async () => {
+      if (!input.value.trim()) { note.textContent = '請先輸入想加的藥。'; note.classList.add('nomatch'); input.focus(); return; }
+      const text = interactionPrompt(items, input.value);
+      let ok = true;
+      try { await navigator.clipboard.writeText(text); } catch (e) {
+        const ta = el('textarea'); ta.value = text; document.body.append(ta); ta.select();
+        ok = document.execCommand('copy'); ta.remove();
+      }
+      note.classList.toggle('nomatch', !ok);
+      note.textContent = ok ? '已複製，貼到您慣用的 AI 對話即可。只含藥名、成分、用法。' : '複製失敗，請再按一次。';
+      btn.textContent = ok ? '✓ 已複製' : LABEL;
+      setTimeout(() => { btn.textContent = LABEL; }, 1800);
+    };
+    btn.addEventListener('click', go);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    wrap.append(input, btn, note);
+    return wrap;
+  }
+
   async function activeTabId() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     return tab ? tab.id : null;
@@ -247,7 +276,7 @@
       const box = el('details', 'long');
       box.open = true;
       box.append(el('summary', '', `長期用藥（近半年、28 天以上）${long.length} 種`));
-      const ul = el('ul');
+      const ul = el('ul'), items = [];
       for (const m of long) {
         const info = findDrug(data, m);
         const li = el('li');
@@ -257,8 +286,9 @@
         const sub = [ing, [m.usage, m.days + ' 天'].filter(Boolean).join(' '), '最近 ' + m.date + ' ' + m.source].filter(Boolean).join('・');
         li.append(el('div', 'sub', sub));
         ul.append(li);
+        items.push({ drug: m.drug, zh: info && info.name_zh, ingredient: ing, usage: m.usage });
       }
-      box.append(ul);
+      box.append(ul, promptButton(items));
       frag.append(box);
     }
     for (const g of groupMeds(meds)) {
